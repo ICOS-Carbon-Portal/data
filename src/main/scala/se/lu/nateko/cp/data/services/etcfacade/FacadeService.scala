@@ -37,6 +37,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
@@ -54,6 +55,7 @@ import scala.util.Success
 import scala.util.Try
 import scala.util.Using
 import scala.util.control.NonFatal
+import java.nio.file.NoSuchFileException
 
 /**
  * Encodes the behaviour and logic of the ETC logger data upload facade.
@@ -99,12 +101,11 @@ class FacadeService(val config: EtcFacadeConfig, upload: UploadService)(using ma
 		getStationFolder(station).resolve(hash.id)
 
 	def getFileSink(fn: EtcFilename, md5: Md5Sum): Sink[ByteString, Future[Done]] =
-		val tmpPath = Files.createTempFile(fn.toString + ".", "")
 		val targetFile = getFilePath(fn)
 		Files.createDirectories(targetFile.getParent)
-
-		def transactUpload(): Done =
-			Files.move(tmpPath, targetFile, REPLACE_EXISTING)
+		val tmpPath = Files.createTempFile(targetFile.getParent, fn.toString, ".tmp")
+		def stageUpload(): Done =
+			Files.move(tmpPath, targetFile, ATOMIC_MOVE, REPLACE_EXISTING)
 			Done
 
 		val preprocessing: Flow[ByteString, ByteString, NotUsed] = fn.dataType match
@@ -126,17 +127,19 @@ class FacadeService(val config: EtcFacadeConfig, upload: UploadService)(using ma
 					for(
 						md5Actual <- md5Fut;
 						_ <- ioFut;
-						done <- if(md5Actual == md5) Future(transactUpload()) else Future.failed(
+						done <- if(md5Actual == md5) Future(stageUpload()) else Future.failed(
 							new ChecksumError(s"Expected MD5 checksum $md5, got $md5Actual")
 						)
 					) yield done
 				}.andThen{
 					case Success(_) =>
-						logExternalUpload(fn)
+						logExternalUpload(fn) // right now this logs that the file is staged in the facade.
 						if fn.time.isDefined && fn.extension.equalsIgnoreCase("zip") then
 							setLastModifiedFromZipContents(targetFile, log)
 
-						performUploadIfNotTest(targetFile, fn, false)
+						performUploadIfNotTest(targetFile, fn, false) // NOTE: this isn't chained to the future it's andThen-ed on.
+																	  // it will run as an attached side-effect once the future it's 
+																	  // attached to completes
 					case Failure(_) => Files.deleteIfExists(tmpPath)
 				}
 			}
@@ -197,21 +200,35 @@ class FacadeService(val config: EtcFacadeConfig, upload: UploadService)(using ma
 		file: Path,
 		fn: EtcFilename,
 		hashOpt: Option[Sha256Sum],
-	): Future[Done] = hashOpt
-		.map(Future.successful)
-		.getOrElse(FileIO
-			.fromPath(file)
-			.viaMat(DigestFlow.sha256)(Keep.right)
-			.to(Sink.ignore)
-			.run()
-		)
-		.map(getUploadMeta(fn, _))
-		.flatMap(etcMeta => metaClient.registerEtcUpload(etcMeta).map(_ => etcMeta))
-		.flatMap{etcMeta =>
-			val srcPath = getObjectSource(fn.station, etcMeta.hashSum)
-			Files.move(file, srcPath, REPLACE_EXISTING)
-			uploadDataObject(srcPath, fn.station, etcMeta.hashSum, UploadSource.Live)
+	): Future[Done] = Future(Files.createTempFile(file.getParent, fn.toString, "")).flatMap{tmpFile => 
+		(for  
+			_ <- Future(Files.move(file, tmpFile, REPLACE_EXISTING)).recoverWith:
+				case _: NoSuchFileException if hashOpt.isEmpty => // if hashOpt isn't empty it means it's a daily zip
+																  // meaning the race condition here is handled already by the debouncer 
+																  // therefore the`file` shouldn't be empty, 
+																  // if it is then it's a NoSuchFileException that should be reported
+																  // unlike FileOpSuperseded which means it's a race that's handled.
+					Future.failed(FileOpSuperseded)
+			hash <- hashOpt.map(Future.successful).getOrElse(FileIO
+				.fromPath(tmpFile)
+				.viaMat(DigestFlow.sha256)(Keep.right)
+				.to(Sink.ignore)
+				.run())
+			etcMeta = getUploadMeta(fn, hash)
+			_ <- metaClient.registerEtcUpload(etcMeta)
+			srcPath = getObjectSource(fn.station, etcMeta.hashSum)
+			_ = Files.move(tmpFile, srcPath, REPLACE_EXISTING)
+			_ <- uploadDataObject(srcPath, fn.station, etcMeta.hashSum, UploadSource.Live)
+		yield Done).recoverWith:
+			case FileOpSuperseded => 
+				appendError(s"Multiple attempts to upload ${fn.toString} simultaneously detected. " +
+							 "Results in only one attempt succeeding. Checkt the uploaded metadata for the successfully uploaded content.")
+				Future.successful(Done)
+			case err =>
+				Files.deleteIfExists(tmpFile) 
+				Future.failed(err)
 		}
+	
 
 	private def uploadDataObject(srcPath: Path, station: StationId, hash: Sha256Sum, source: UploadSource): Future[Done] =
 		structuredLog.atInfo()
@@ -295,6 +312,7 @@ object FacadeService:
 	val ForceEcUploadTime = LocalTime.of(4, 0) //is to be interpreted as UTC time
 	val OldFileMaxAge = Duration.ofDays(30)
 
+	private case object FileOpSuperseded extends Exception("File operation superseded by another concurrent process")
 	private enum UploadSource(val name: String):
 		case Live extends UploadSource("live")
 		case Retry extends UploadSource("retry")
