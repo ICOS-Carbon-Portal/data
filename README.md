@@ -270,17 +270,15 @@ If the `reader` and `writer` roles are missing (startup fails with `role "reader
 
 ```bash
 docker exec postgis psql -U postgres \
-  -c "CREATE ROLE reader LOGIN PASSWORD '<postgis_reader_pass>'" \
-  -c "CREATE ROLE writer LOGIN PASSWORD '<postgis_writer_pass>'"
+  -c "CREATE ROLE reader LOGIN PASSWORD 'reader_pass'" \
+  -c "CREATE ROLE writer LOGIN PASSWORD 'writer_pass'"
 ```
 
 ### 3. Create the root `application.conf`
 
 **Duplicate `example.application.conf` and rename it into `application.conf`.**
 
-Then set `cpdata.postgis.admin.password`, `cpdata.postgis.reader.password` and `cpdata.postgis.writer.password` to the `postgis_admin_pass`, `postgis_reader_pass` and `postgis_writer_pass` values from infrastructure's `passwords.yml`.
-
-The backend reads `./application.conf` from its working directory (the repo root when you use sbt). It's layered on top of the bundled [src/main/resources/application.conf](src/main/resources/application.conf), so keep it small and only override what you need. This file is gitignored.
+Then set `admin.password`, `reader.password` and `writer.password` to the `postgis_admin_pass`, `postgis_reader_pass` and `postgis_writer_pass` values from infrastructure's `passwords.yml`.
 
 ### 4. Build the frontend and start the backend
 
@@ -296,23 +294,14 @@ cpFrontendApps                 # lists: dygraph-light, map-graph, netcdf, portal
 cpFrontend install common
 cpFrontend install portal
 cpFrontend build portal        # starts a resident watcher in the background
+```
+```text
 ~reStart                       # backend on http://localhost:9011, restarts on changes
 ```
 
 - Start the frontend watcher **before** `~reStart`, because `~reStart` takes over the shell. Press Enter to leave watch mode.
 - Only **one** frontend watcher runs at a time. Running `cpFrontend build stats` replaces the portal watcher.
 - If the frontend complains that `metacore.ts` is missing, run `cpFrontendDoJarImports`. It copies the generated file out of the `meta-core` jar.
-
-### Verify
-
-| Check | Expected |
-|---|---|
-| (in sbt console) | `Started data: ServerBinding(/127.0.0.1:9011)`. If it says `Could not start 'data' service`, the error above it names the Postgres or RestHeart step that failed. |
-| `curl http://localhost:9011/buildInfo` | Build info text. |
-| http://localhost:9011/portal/ | Portal loads and shows search results (from **production** meta, see §1). |
-| http://localhost:9011/netcdf/ | NetCDF demo viewer listing the `.nc` files from `src/test/resources/`. |
-| `docker exec postgis psql -U postgres -d cplog -c '\dt'` | Tables `downloads`, `dobjs_extended`, … |
-| `curl -s http://127.0.0.1:8088/db` | Database `db` exists, with collections `users`, `portaluse`. |
 
 ### Lighter variant: without PostGIS/RestHeart
 
@@ -344,4 +333,4 @@ cd /docker/restheart && docker compose stop
 ```
 
 > [!CAUTION]
-> `sbt clean` deletes `target/`, **including the built frontend**. Run `cpFrontend build <app>` again afterwards.
+> `sbt clean` deletes `target/`, including the built frontend. Run `cpFrontend build <app>` again afterwards.
