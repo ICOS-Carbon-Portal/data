@@ -157,7 +157,7 @@ class FacadeService(val config: EtcFacadeConfig, upload: UploadService)(using ma
 		if(fn.station == config.testStation) done else performUpload(file, fn, forceDaily)
 
 
-	private def performUpload(file: Path, fn: EtcFilename, forceDaily: Boolean): Future[Done] =
+	private[etcfacade] def performUpload(file: Path, fn: EtcFilename, forceDaily: Boolean): Future[Done] =
 
 		fn.toDaily.fold(performEtcUpload(file, fn, None)){ daily =>
 			debouncer.debounce(daily){
@@ -223,9 +223,9 @@ class FacadeService(val config: EtcFacadeConfig, upload: UploadService)(using ma
 			case FileOpSuperseded => 
 				appendError(s"Multiple attempts to upload ${fn.toString} simultaneously detected. " +
 							 "Results in only one attempt succeeding. Checkt the uploaded metadata for the successfully uploaded content.")
+				Files.deleteIfExists(tmpFile)
 				Future.successful(Done)
 			case err =>
-				Files.deleteIfExists(tmpFile) 
 				Future.failed(err)
 		}
 	
