@@ -290,47 +290,23 @@ sbt
 In the sbt shell:
 
 ```text
-cpFrontendApps                 # lists: dygraph-light, map-graph, netcdf, portal, stats, dashboard
-cpFrontend install common
-cpFrontend install portal
-cpFrontend build portal        # starts a resident watcher in the background
+assembly      # builds all front end apps
 ```
 ```text
-~reStart                       # backend on http://localhost:9011, restarts on changes
+~reStart      # backend on http://localhost:9011, restarts on changes
 ```
-
-- Start the frontend watcher **before** `~reStart`, because `~reStart` takes over the shell. Press Enter to leave watch mode.
-- Only **one** frontend watcher runs at a time. Running `cpFrontend build stats` replaces the portal watcher.
-- If the frontend complains that `metacore.ts` is missing, run `cpFrontendDoJarImports`. It copies the generated file out of the `meta-core` jar.
 
 ### Lighter variant: without PostGIS/RestHeart
 
-If you're only working on the frontend or on Scala code that doesn't touch download stats or user profiles, you can skip §4 entirely:
+If you're only working on the frontend or on Scala code that doesn't touch download stats or user profiles, you can skip [§2](#2-postgresqlpostgis-and-restheartmongodb-from-infrastructure) entirely:
 
-```hocon
+```conf
 cpdata {
-	netcdf.folder = "./src/test/resources/"
+	postgis {
+		...
+		skipInit = true              # backend starts without Postgres (stats endpoints and download logging will error)
+		...
+	}
 	restheart.base.skipInit = true   # backend starts without RestHeart
-	postgis.skipInit = true          # backend starts without Postgres (stats endpoints and download logging will error)
 }
-metacore.envriConfigs.ICOS.dataHost = "localhost"
 ```
-
-## Day-to-day
-
-In `sbt` :
-
-```bash
-cpFrontend stop          # stop the frontend watcher
-reStop                   # stop the backend
-```
-
-PostGIS and RestHeart are infrastructure's containers. To stop them (while keeping their data):
-
-```bash
-docker stop postgis
-cd /docker/restheart && docker compose stop
-```
-
-> [!CAUTION]
-> `sbt clean` deletes `target/`, including the built frontend. Run `cpFrontend build <app>` again afterwards.
