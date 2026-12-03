@@ -56,6 +56,7 @@ import scala.util.Try
 import scala.util.Using
 import scala.util.control.NonFatal
 import java.nio.file.NoSuchFileException
+import java.nio.file.FileAlreadyExistsException
 
 /**
  * Encodes the behaviour and logic of the ETC logger data upload facade.
@@ -226,6 +227,14 @@ class FacadeService(val config: EtcFacadeConfig, upload: UploadService)(using ma
 				Files.deleteIfExists(tmpFile)
 				Future.successful(Done)
 			case err =>
+				// Restore half-hourly snapshots (daily zips, identified by hashOpt, are rebuilt from staging)
+				if hashOpt.isEmpty && Files.exists(tmpFile) then
+				try Files.move(tmpFile, file) // no REPLACE: never clobber a newer staged upload
+				catch 
+					case _: FileAlreadyExistsException =>
+						Files.deleteIfExists(tmpFile) // newer upload wins; this snapshot is stale
+					case NonFatal(restoreErr) =>
+						log.error(restoreErr, s"Could not restore ETC facade snapshot $tmpFile to $file for retry")
 				Future.failed(err)
 		}
 	

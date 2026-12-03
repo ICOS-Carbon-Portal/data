@@ -80,6 +80,18 @@ class FacadeServiceTests extends AnyFunSpec {
     ) {
       runUploadFailureBeforeObjectSource()
     }
+
+    it(
+      "leaves the snapshot of a failed registration where RetryLogic can find it"
+    ) {
+      runRetryableSnapshotAfterRegistrationFailure()
+    }
+
+    it(
+      "keeps a newer staged file instead of restoring a failed snapshot over it"
+    ) {
+      runRestoreOverNewerStagedFile()
+    }
   }
 
   private def runUploadRace(run: Int): Unit = withTestContext() { test =>
@@ -306,6 +318,83 @@ class FacadeServiceTests extends AnyFunSpec {
         leftover.size == 1 &&
         Files.readAllBytes(leftover.head).sameElements(bytesA.toArray)
       }
+    }
+
+  /** A registration failure is usually transient (e.g. the meta service is
+    * down), so the snapshot must stay where RetryLogic looks for stuck files.
+    * RetryLogic only retries names that EtcFilename.parse accepts, at the
+    * canonical station path; a snapshot left under a temp name is invisible to
+    * it (and to cleanupVeryOldFiles, which uses the same parser).
+    */
+  private def runRetryableSnapshotAfterRegistrationFailure(): Unit =
+    val fault = registrationFaultOn(hashA, "injected registration failure")
+    withTestContext(List(fault)) { test =>
+      import test.*
+
+      Await.result(stage(fnA, contentA), 10.seconds)
+      Await.result(fault.whenReached, 10.seconds)
+      fault.fail()
+
+      awaitUntil("A's registration failure is logged") {
+        val errorLog = stagingFolder.resolve("errorLog.txt")
+        Files.exists(errorLog) &&
+        Files.readString(errorLog).contains(fnA.toString) &&
+        Files.readString(errorLog).contains(fault.error.getMessage)
+      }
+
+      val retryable = facade.getFilePath(fnA)
+      assert(
+        Files.exists(retryable),
+        s"the snapshot must be at $retryable for RetryLogic to retry it, " +
+          s"but staging contains: ${filesIn(facade.getStationFolder(fnA.station)).map(_.getFileName)}"
+      )
+      assert(
+        Files.readAllBytes(retryable).sameElements(bytesA.toArray),
+        "the snapshot at the retryable path must contain A's content"
+      )
+    }
+
+  /** Restoring a failed snapshot must not overwrite a file staged after the
+    * snapshot was claimed; that newer file owns the filename, and the stale
+    * snapshot is dropped instead.
+    */
+  private def runRestoreOverNewerStagedFile(): Unit =
+    val fault = registrationFaultOn(hashA, "injected registration failure")
+    withTestContext(List(fault)) { test =>
+      import test.*
+
+      // A claims the staged file and parks before registration.
+      Await.result(stage(fnA, contentA), 10.seconds)
+      Await.result(fault.whenReached, 10.seconds)
+
+      // A newer content appears at the canonical path while A is parked. It is
+      // written directly, without triggering its own upload, so that it is
+      // guaranteed to still be there when A's failure is released.
+      val newerStaged = facade.getFilePath(fnB)
+      Files.createDirectories(newerStaged.getParent)
+      Files.write(newerStaged, bytesB.toArray)
+
+      fault.fail()
+
+      awaitUntil("A's registration failure is logged") {
+        val errorLog = stagingFolder.resolve("errorLog.txt")
+        Files.exists(errorLog) &&
+        Files.readString(errorLog).contains(fnA.toString) &&
+        Files.readString(errorLog).contains(fault.error.getMessage)
+      }
+
+      assert(
+        Files.readAllBytes(newerStaged).sameElements(bytesB.toArray),
+        "the newer staged file must not be overwritten by the failed snapshot"
+      )
+      assert(
+        filesIn(facade.getStationFolder(fnA.station)) == List(newerStaged),
+        "the stale snapshot must be deleted instead of being restored"
+      )
+      assert(
+        !uploadedBytes.contains(hashA),
+        "the failed upload must not be recorded as successful"
+      )
     }
 
   private def awaitUntil(
