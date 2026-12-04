@@ -228,19 +228,21 @@ The example reports download of two data objects (PIDs are separated with `\n`) 
 
 ## Information for developers
 
-Local development setup :
+This is a guide to setting up a local development environment for the ICOS Data Portal.
 
 ### Overview
 
 ```mermaid
 flowchart LR
-	Browser -->|"http://localhost:9011"| Data["data backend (sbt ~reStart, :9011)"]
-	Browser -->|"SPARQL, auth, profiles (hard-coded https)"| Prod["production meta / cpauth / restheart"]
+	Browser -->|"http://datalocal.icos-cp.eu"| Data["data backend (localhost:9011)"]
+	Browser -->|"SPARQL, auth, profiles"| Prod["production meta / cpauth / restheart"]
 	Data -->|"SPARQL + upload API"| Meta["local meta (:9094)"]
 	Data -->|"download stats"| PG["PostgreSQL + PostGIS (:5438)"]
 	Data -->|"portal usage, user profiles"| RH["RestHeart (:8088)"]
 	RH --> Mongo["MongoDB"]
 ```
+
+*Note : this guide assumes a local meta instance. You can use, e.g., the staging or production meta services by specifying it in the application.conf (see [section 3](#3-create-the-root-applicationconf)).*
 
 ### 1. Check ports and meta
 
@@ -280,6 +282,18 @@ docker exec postgis psql -U postgres \
 
 Then set `admin.password`, `reader.password` and `writer.password` to the `postgis_admin_pass`, `postgis_reader_pass` and `postgis_writer_pass` values from infrastructure's `passwords.yml`.
 
+If you didn't set up Nginx while following the [infrastructure guide](https://github.com/ICOS-Carbon-Portal/infrastructure/#getting-started), change the `metacore.envriConfigs { ... }` part to:
+
+```conf
+metacore.envriConfigs.ICOS.metaHost = "localhost"	
+```
+
+If you would want to use the production or staging meta instead, use:
+
+```conf
+metacore.envriConfigs.ICOS.metaHost = "meta.icos-cp.eu"     # or "metastaging.icos-cp.eu"
+```
+
 ### 4. Build the frontend and start the backend
 
 ```bash
@@ -293,8 +307,10 @@ In the sbt shell:
 assembly      # builds all front end apps
 ```
 ```text
-~reStart      # backend on http://localhost:9011, restarts on changes
+~reStart      # restarts on changes
 ```
+
+Once you see the line `Started data: ServerBinding(/127.0.0.1:9011)`, the data portal is available at http://datalocal.icos-cp.eu *(if you didn't set up Nginx, then it's at http://localhost:9011)*.
 
 ### Lighter variant: without PostGIS/RestHeart
 
