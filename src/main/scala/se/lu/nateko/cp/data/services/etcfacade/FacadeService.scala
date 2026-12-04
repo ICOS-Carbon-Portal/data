@@ -159,12 +159,11 @@ class FacadeService(val config: EtcFacadeConfig, upload: UploadService)(using ma
 
 
 	private[etcfacade] def performUpload(file: Path, fn: EtcFilename, forceDaily: Boolean): Future[Done] =
-
+		val stationFolder = getStationFolder(fn.station)
 		fn.toDaily.fold(performEtcUpload(file, fn, None)){ daily =>
 			debouncer.debounce(daily){
 				getUploadedHalfHourlies(daily).flatMap{uploaded =>
 
-					val stationFolder = getStationFolder(fn.station)
 					val fresh = getZippableDailies(stationFolder, daily)
 
 					val filePackage = uploaded ++ fresh
@@ -194,7 +193,13 @@ class FacadeService(val config: EtcFacadeConfig, upload: UploadService)(using ma
 					else done //no uploads for incomplete or previously incomplete packages, unless forced
 				}
 			}
-		}.andThen(handleErrors(fn.toString))
+		}.andThen(
+			handleErrors(fn.toString,
+							"station" -> fn.station.id,
+							"file" -> fn.toString,
+							"source" -> UploadSource.Live
+			)		 
+		)
 
 
 	private def performEtcUpload(
@@ -240,7 +245,7 @@ class FacadeService(val config: EtcFacadeConfig, upload: UploadService)(using ma
 	
 
 	private def uploadDataObject(srcPath: Path, station: StationId, hash: Sha256Sum, source: UploadSource): Future[Done] =
-		structuredLog.atInfo()
+		structuredLog.atInfo() // why are we not using `log` here?
 			.addKeyValue("source", source.name)
 			.addKeyValue("station", station.id)
 			.addKeyValue("hash", hash.id)
@@ -266,7 +271,11 @@ class FacadeService(val config: EtcFacadeConfig, upload: UploadService)(using ma
 	private[etcfacade] def uploadDataObjectHandleErrors(station: StationId, hash: Sha256Sum): Future[Done] =
 		val srcPath = getObjectSource(station, hash)
 		uploadDataObject(srcPath, station, hash, UploadSource.Retry).andThen(
-			handleErrors(hash.base64Url)
+			handleErrors(hash.base64Url, // it was just hash.base64Url here
+						 "station" -> station.id,
+						 "file" -> srcPath.getFileName,
+						 "source" -> UploadSource.Retry
+						)
 		)
 
 	private def getUploadedHalfHourlies(daily: EtcFilename): Future[DailyPackage] =
@@ -303,12 +312,14 @@ class FacadeService(val config: EtcFacadeConfig, upload: UploadService)(using ma
 		catch case NonFatal(err) =>
 			log.error(err, s"Could not append ETC facade message to $fileName")
 
-	private def handleErrors(uploadedObj: String): PartialFunction[Try[Done], Unit] =
+	private def handleErrors(uploadedObj: String, logTags:(String, Object)*): PartialFunction[Try[Done], Unit] =
 		case Failure(_: UploadAlreadyInProgress) =>
 			log.info(s"ETC facade upload for $uploadedObj is already in progress, skipping duplicate attempt")
 		case Failure(err) =>
 			appendError(s"Error while uploading $uploadedObj : " + UploadResult.extractMessage(err))
-			log.error(err, s"ETC facade error while uploading $uploadedObj")
+
+			logTags.foldLeft(structuredLog.atError){case (logger, (key, value)) => logger.addKeyValue(key, value)}
+				.log(s"ETC facade error while upload", err)
 
 end FacadeService
 
