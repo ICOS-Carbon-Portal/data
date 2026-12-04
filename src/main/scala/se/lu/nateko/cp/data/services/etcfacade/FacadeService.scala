@@ -57,6 +57,7 @@ import scala.util.Using
 import scala.util.control.NonFatal
 import java.nio.file.NoSuchFileException
 import java.nio.file.FileAlreadyExistsException
+import se.lu.nateko.cp.data.utils.StructuredLogging
 
 /**
  * Encodes the behaviour and logic of the ETC logger data upload facade.
@@ -78,7 +79,7 @@ import java.nio.file.FileAlreadyExistsException
  * Upon successful upload, the corresponding half-hourly files are purged from staging.
  * 	3) After the daily forced EC upload, old files (older than {@code FacadeService.OldFileMaxAge}) are purged from staging.
  */
-class FacadeService(val config: EtcFacadeConfig, upload: UploadService)(using mat: Materializer):
+class FacadeService(val config: EtcFacadeConfig, upload: UploadService) (using mat: Materializer) extends StructuredLogging:
 	import FacadeService._
 	import mat.executionContext
 
@@ -318,8 +319,7 @@ class FacadeService(val config: EtcFacadeConfig, upload: UploadService)(using ma
 		case Failure(err) =>
 			appendError(s"Error while uploading $uploadedObj : " + UploadResult.extractMessage(err))
 
-			logTags.foldLeft(structuredLog.atError){case (logger, (key, value)) => logger.addKeyValue(key, value)}
-				.log(s"ETC facade error while upload", err)
+			logError(s"ETC facade error while upload", err, logTags: _*)
 
 end FacadeService
 
