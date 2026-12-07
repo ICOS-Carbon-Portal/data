@@ -319,7 +319,7 @@ class FacadeService(val config: EtcFacadeConfig, upload: UploadService) (using m
 		case Failure(err) =>
 			appendError(s"Error while uploading $uploadedObj : " + UploadResult.extractMessage(err))
 
-			logError(s"ETC facade error while upload", err, logTags: _*)
+			logError(s"ETC facade error while upload", err, logTags*)
 
 end FacadeService
 
