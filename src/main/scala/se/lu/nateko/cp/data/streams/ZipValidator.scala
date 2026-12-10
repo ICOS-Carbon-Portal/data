@@ -10,6 +10,7 @@ import akka.stream.scaladsl.Merge
 import akka.stream.scaladsl.Sink
 import akka.stream.scaladsl.Source
 import akka.util.ByteString
+import se.lu.nateko.cp.data.api.CpDataParsingException
 import se.lu.nateko.cp.meta.core.crypto.Sha256Sum
 
 import scala.concurrent.ExecutionContext
@@ -19,6 +20,13 @@ import scala.concurrent.Future
 object ZipValidator extends FileFormatValidator[ZipValidator.Result]:
 	enum Result:
 		case Valid, Invalid, SpannedZip, EmptyZip, NoData
+
+		def errorMessage: Option[String] = this match
+			case Valid => None
+			case Invalid => Some("Not a ZIP file")
+			case SpannedZip => Some("Rejecting upload because the file appears to be a part of a multi-zip archive")
+			case NoData => Some("Empty file instead of a ZIP file")
+			case EmptyZip => Some("Rejecting upload because the file is an empty ZIP")
 
 	import ZipEntryFlow.Unzipper
 	import Result.*
@@ -36,6 +44,7 @@ object ZipValidator extends FileFormatValidator[ZipValidator.Result]:
 	private val ValidationZero: ValidatedZipChunk = ByteString.empty -> NoData
 
 	private val zipWithValidation: Flow[ByteString, ValidatedZipChunk, NotUsed] = Flow[ByteString]
+		.filter(_.nonEmpty) // otherwise a stream of only empty chunks would be classified Invalid instead of NoData
 		.groupedWeighted(MagicLength)(_.length)
 		.scan[ValidatedZipChunk](ValidationZero){
 			case ((_, res0), bsSeq) =>
@@ -59,3 +68,9 @@ object ZipValidator extends FileFormatValidator[ZipValidator.Result]:
 
 		FlowShape(validated.in, merge.out)
 	})
+
+	def unzipIfValidOrFail(decoder: Unzipper): Unzipper = zipWithValidation
+		.orElse(Source.single(ValidationZero))
+		.map: (bs, res) =>
+			res.errorMessage.fold(bs)(msg => throw CpDataParsingException(msg))
+		.via(decoder)

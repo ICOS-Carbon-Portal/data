@@ -125,7 +125,9 @@ class IngestionUploadTask(
 			case `plainFile` => 
 				Flow.apply[ByteString]
 			case `zipEncoding` =>
-				ZipValidator.unzipIfValidOrBypass(ZipEntryFlow.singleEntryUnzip)
+				// legacy objects may have been stored unzipped despite declaring ZIP encoding
+				if ingSpec.isReingestion then ZipValidator.unzipIfValidOrBypass(ZipEntryFlow.singleEntryUnzip)
+				else ZipValidator.unzipIfValidOrFail(ZipEntryFlow.singleEntryUnzip)
 
 			case encUri => throw new CpDataException("Unsupported encoding " + encoding.label.getOrElse(encUri.toString))
 		}
@@ -148,7 +150,8 @@ class IngestionSpec(
 	val objSpec: DataObjectSpec,
 	val nRows: Option[Int],
 	val objInfo: Option[DataObject],
-	val timeZoneOffset: Option[Int]
+	val timeZoneOffset: Option[Int],
+	val isReingestion: Boolean
 ):
 	def label: String = objInfo match
 		case Some(dobj) => s"${dobj.fileName} (${dobj.hash.id})"
@@ -156,11 +159,12 @@ class IngestionSpec(
 	
 
 object IngestionSpec{
-	def apply(dobj: DataObject): IngestionSpec = new IngestionSpec(
+	def apply(dobj: DataObject, isReingestion: Boolean): IngestionSpec = new IngestionSpec(
 		dobj.specification,
 		dobj.specificInfo.toOption.flatMap(_.nRows),
 		Some(dobj),
-		dobj.specificInfo.toOption.flatMap(_.acquisition.station.timeZoneOffset)
+		dobj.specificInfo.toOption.flatMap(_.acquisition.station.timeZoneOffset),
+		isReingestion
 	)
 }
 
