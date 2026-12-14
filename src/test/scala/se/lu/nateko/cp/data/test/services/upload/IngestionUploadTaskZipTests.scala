@@ -11,6 +11,7 @@ import se.lu.nateko.cp.data.formats.ColumnsMeta
 import se.lu.nateko.cp.data.formats.PlainColumn
 import se.lu.nateko.cp.data.formats.ValueFormat.*
 import se.lu.nateko.cp.data.services.upload.*
+import se.lu.nateko.cp.data.streams.ZipValidator.Result.*
 import se.lu.nateko.cp.meta.core.data.*
 
 import java.net.URI
@@ -51,32 +52,39 @@ class IngestionUploadTaskZipTests extends AnyFunSuite with BeforeAndAfterAll:
 		PlainColumn(FloatValue, "value", isOptional = false, dummy.uri, None)
 	))
 
-	private def ingest(bytes: ByteString): UploadTaskResult =
+	private val plainCsv = ByteString("TIMESTAMP,value\n2020-01-01T00:00:00Z,1.5\n")
+
+	private def ingest(bytes: ByteString, isReingestion: Boolean): UploadTaskResult =
 		val origFile = Files.createTempFile(tmpDir, "orig", null)
-		val ingSpec = new IngestionSpec(zipCsvSpec, Some(1), None, None)
+		val ingSpec = new IngestionSpec(zipCsvSpec, Some(1), None, None, isReingestion)
 		val task = new IngestionUploadTask(ingSpec, origFile, colsMeta)
 		Await.result(Source.single(bytes).runWith(task.sink), 5.seconds)
 
-	private def assertParsingFailure(result: UploadTaskResult, expectedMsg: String) = result match
-		case IngestionFailure(err: CpDataParsingException) =>
-			assert(err.getMessage === expectedMsg)
-		case other =>
-			fail(s"Expected IngestionFailure(CpDataParsingException($expectedMsg)), got $other")
-
-	private val plainCsv = ByteString("TIMESTAMP,value\n2020-01-01T00:00:00Z,1.5\n")
-
-	test("Upload of non-ZIP bytes for a ZIP-encoded spec is rejected"){
-		assertParsingFailure(ingest(plainCsv), "Not a ZIP file")
+	test("New upload of non-ZIP bytes fails with the parsing message, not a generic stream error"){
+		ingest(plainCsv, isReingestion = false) match
+			case IngestionFailure(err: CpDataParsingException) =>
+				assert(err.getMessage === "Not a ZIP file")
+			case other =>
+				fail(s"Expected IngestionFailure(CpDataParsingException), got $other")
 	}
 
-	test("Re-ingestion of a legacy object stored unzipped despite ZIP encoding falls back to plain data"){
-		ingest(plainCsv) match
+	test("Upload report for rejected non-ZIP bytes carries the message"){
+		val report = UploadResult(Seq(ingest(plainCsv, isReingestion = false))).makeReport
+		assert(report === Left("IngestionFailure: Not a ZIP file"))
+	}
+
+	test("New upload of an empty file fails with the empty-file message"){
+		ingest(ByteString.empty, isReingestion = false) match
+			case IngestionFailure(err: CpDataParsingException) =>
+				assert(Some(err.getMessage) === NoData.errorMessage)
+			case other =>
+				fail(s"Expected IngestionFailure(CpDataParsingException), got $other")
+	}
+
+	test("Re-ingestion of non-ZIP bytes still falls back to reading them as plain data"){
+		ingest(plainCsv, isReingestion = true) match
 			case IngestionSuccess(_) => succeed
 			case other => fail(s"Expected IngestionSuccess, got $other")
-	}
-
-	test("Upload of an empty file for a ZIP-encoded spec is rejected"){
-		assertParsingFailure(ingest(ByteString.empty), "Empty file instead of a ZIP file")
 	}
 
 end IngestionUploadTaskZipTests

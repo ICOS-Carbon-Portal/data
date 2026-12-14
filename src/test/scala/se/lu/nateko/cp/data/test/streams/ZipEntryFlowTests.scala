@@ -9,6 +9,7 @@ import akka.stream.scaladsl.StreamConverters
 import akka.util.ByteString
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.funsuite.AnyFunSuite
+import se.lu.nateko.cp.data.api.CpDataParsingException
 import se.lu.nateko.cp.data.streams.ZipValidator
 import se.lu.nateko.cp.data.streams.ZipEntryFlow.*
 import se.lu.nateko.cp.data.test.TestUtils
@@ -23,6 +24,7 @@ import scala.concurrent.duration.DurationInt
 class ZipEntryFlowTests extends AnyFunSuite with BeforeAndAfterAll{
 	private given system: ActorSystem = ActorSystem("ZipEntryFlowTests")
 	val singleEntryUnzipIfZip = ZipValidator.unzipIfValidOrBypass(singleEntryUnzip)
+	val singleEntryUnzipStrict = ZipValidator.unzipIfValidOrFail(singleEntryUnzip)
 
 	override def afterAll(): Unit = {
 		system.terminate()
@@ -94,4 +96,24 @@ class ZipEntryFlowTests extends AnyFunSuite with BeforeAndAfterAll{
 		val res = Await.result(resFut, 2.seconds)
 		assert(res.isEmpty)
 	}
+
+	test("Strict unzipping of a valid ZIP file"){
+		val src = FileIO.fromPath(TestUtils.getFileInTarget("blablaText.txt.zip").toPath)
+		val resFut = src.via(singleEntryUnzipStrict).runFold(ByteString.empty)(_ ++ _)
+		assert(Await.result(resFut, 2.seconds).utf8String === "blablaText\n")
+	}
+
+	def testStrictFailure(title: String, src: Source[ByteString, ?], expectedMsg: String) =
+		test(s"Strict unzipping fails on $title"){
+			val resFut = src.via(singleEntryUnzipStrict).runFold(ByteString.empty)(_ ++ _)
+			val err = intercept[CpDataParsingException](Await.result(resFut, 2.seconds))
+			assert(err.getMessage === expectedMsg)
+		}
+
+	import ZipValidator.Result.*
+	testStrictFailure("empty stream", Source.empty, NoData.errorMessage.get)
+	testStrictFailure("non-ZIP bytes", Source.single(ByteString("blablaText\n")), Invalid.errorMessage.get)
+	testStrictFailure("too short input", Source.single(ByteString("PK")), Invalid.errorMessage.get)
+	testStrictFailure("empty ZIP", Source(List(ByteString(0x50, 0x4B), ByteString(0x05, 0x06, 0, 0))), EmptyZip.errorMessage.get)
+	testStrictFailure("spanned ZIP", Source.single(ZipValidator.parseHex("504B070800000000")), SpannedZip.errorMessage.get)
 }
