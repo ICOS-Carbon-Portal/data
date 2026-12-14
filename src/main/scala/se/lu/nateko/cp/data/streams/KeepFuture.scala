@@ -22,7 +22,6 @@ object KeepFuture:
 			lf.transformWith{lTry =>
 				rf.transform{rTry =>
 					(lTry, rTry) match{
-						// one stream failure usually reaches both materialized futures; keep it as is (type and message)
 						case (Failure(lErr), Failure(rErr)) if lErr eq rErr => Failure(lErr)
 						case (Failure(lErr), Failure(rErr)) => Failure(new CpDataException(lErr.getMessage + "\n" + rErr.getMessage))
 						case _ => tm(lTry, rTry)

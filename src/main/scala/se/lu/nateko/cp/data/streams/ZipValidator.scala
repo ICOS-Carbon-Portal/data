@@ -44,7 +44,7 @@ object ZipValidator extends FileFormatValidator[ZipValidator.Result]:
 	private val ValidationZero: ValidatedZipChunk = ByteString.empty -> NoData
 
 	private val zipWithValidation: Flow[ByteString, ValidatedZipChunk, NotUsed] = Flow[ByteString]
-		.filter(_.nonEmpty) // otherwise a stream of only empty chunks would be classified Invalid instead of NoData
+		.filter(_.nonEmpty)
 		.groupedWeighted(MagicLength)(_.length)
 		.scan[ValidatedZipChunk](ValidationZero){
 			case ((_, res0), bsSeq) =>

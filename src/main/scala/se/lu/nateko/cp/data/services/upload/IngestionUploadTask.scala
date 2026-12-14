@@ -146,7 +146,6 @@ class IngestionUploadTask(
 	}
 }
 
-/** What is ingested (spec) and in which situation: a re-ingestion re-reads the file already stored on the server */
 case class IngestionRequest(spec: IngestionSpec, isReingestion: Boolean)
 
 class IngestionSpec(
