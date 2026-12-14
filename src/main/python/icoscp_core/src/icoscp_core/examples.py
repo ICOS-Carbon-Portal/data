@@ -138,5 +138,5 @@ def test_doc_sparql():
 			"uri": as_uri("doc", row),
 			"name": as_string("fileName", row),
 			"doi": as_string("doi", row)
-		} for row in meta.sparql_select(query).bindings
+		} for row in meta.sparql_select(query, query_name="icoscp_core.example_sparql").bindings
 	]

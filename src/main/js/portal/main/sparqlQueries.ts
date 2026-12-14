@@ -1,6 +1,6 @@
 import commonConfig from '../../common/main/config';
 import localConfig from './config';
-import { Query } from 'icos-cp-backend';
+import { NamedQuery } from './backend/SparqlFetch';
 import { QueryParameters } from "./actions/types";
 import {
 	FilterRequest,
@@ -20,7 +20,7 @@ const config = Object.assign(commonConfig, localConfig);
 
 export const SPECCOL = 'spec';
 
-export type SpecBasicsQuery = Query<"spec" | "project" | "type" | "level" | "format" | "theme", "dataset" | "temporalResolution">
+export type SpecBasicsQuery = NamedQuery<"spec" | "project" | "type" | "level" | "format" | "theme", "dataset" | "temporalResolution">
 
 export function specBasics(): SpecBasicsQuery {
 	const text = `# specBasics
@@ -39,10 +39,10 @@ where{
 	?spec cpmeta:hasFormat ?format .
 }`;
 
-	return { text };
+	return { text, queryName: "portal.specBasics" };
 }
 
-export type SpecVarMetaQuery = Query<"spec" | "variable" | "varTitle" | "valType" | "quantityUnit", "quantityKind">
+export type SpecVarMetaQuery = NamedQuery<"spec" | "variable" | "varTitle" | "valType" | "quantityUnit", "quantityKind">
 
 export function specColumnMeta(): SpecVarMetaQuery {
 	const text = `# specColumnMeta
@@ -71,10 +71,10 @@ where{
 	OPTIONAL{?valType cpmeta:hasQuantityKind ?quantityKind }
 }`;
 
-	return { text };
+	return { text, queryName: "portal.specColumnMeta" };
 }
 
-export type DobjOriginsAndCountsQuery = Query<"spec" | "submitter" | "count", "station" | "countryCode" | "ecosystem" | "location" | "site" | "stationclass" | "stationNetwork">
+export type DobjOriginsAndCountsQuery = NamedQuery<"spec" | "submitter" | "count", "station" | "countryCode" | "ecosystem" | "location" | "site" | "stationclass" | "stationNetwork">
 
 export const envriFilteringFromClauses = config.envriFilteringFromGraphs.map(g => `from <${g}>`).join("\n")
 
@@ -128,7 +128,7 @@ where{
 	${siteQueries}
 	}`;
 
-	return { text };
+	return { text, queryName: "portal.dobjOriginsAndCounts" };
 }
 
 const stationGraphs = (config.additionalStationsGraphs[config.envri] ?? []).map(gr => `from <${gr}>\n`).join("");
@@ -137,7 +137,7 @@ const fromOntoAndResAndStations =
 from <${config.metaResourceGraph[config.envri]}>
 ${stationGraphs}`;
 
-export function labelLookup(): Query<'uri' | 'label' , 'stationId' | 'comment' | 'webpage'> {
+export function labelLookup(): NamedQuery<'uri' | 'label' , 'stationId' | 'comment' | 'webpage'> {
 
 	const text = `# labelLookup
 prefix cpmeta: <http://meta.icos-cp.eu/ontologies/cpmeta/>
@@ -162,10 +162,10 @@ ${fromOntoAndResAndStations}where {
 	optional {?uri rdfs:comment ?comment }
 	optional {?uri rdfs:seeAlso ?webpage}
 }`;
-	return { text };
+	return { text, queryName: "portal.labelLookup" };
 }
 
-export function findDobjByUrlId(id: Sha256Str, showDeprecated: Boolean): Query<"dobj", never> {
+export function findDobjByUrlId(id: Sha256Str, showDeprecated: Boolean): NamedQuery<"dobj", never> {
 	const text = `# findDobjByUrlId
 prefix cpmeta: <${config.cpmetaOntoUri}>
 SELECT ?dobj WHERE{
@@ -175,10 +175,10 @@ SELECT ?dobj WHERE{
 	${showDeprecated ? '' : deprecatedFilterClause}
 }`;
 
-	return { text };
+	return { text, queryName: "portal.findDobjByUrlId" };
 }
 
-export function getDobjByCollection(collection: string, showDeprecated: Boolean): Query<"dobj", never> {
+export function getDobjByCollection(collection: string, showDeprecated: Boolean): NamedQuery<"dobj", never> {
 	const text = `# getDobjByCollection
 prefix cpmeta: <${config.cpmetaOntoUri}>
 prefix dcterms: <http://purl.org/dc/terms/>
@@ -194,10 +194,10 @@ where {
 	${showDeprecated ? '' : deprecatedFilterClause}
 }`;
 
-	return { text };
+	return { text, queryName: "portal.getDobjByCollection" };
 }
 
-export function getDobjByFileName(fileName: string, showDeprecated: Boolean): Query<"dobj", never> {
+export function getDobjByFileName(fileName: string, showDeprecated: Boolean): NamedQuery<"dobj", never> {
 	const text = `# getDobjByFileName
 prefix cpmeta: <${config.cpmetaOntoUri}>
 select ?dobj
@@ -209,7 +209,7 @@ where {
 	${showDeprecated ? '' : deprecatedFilterClause}
 }`;
 
-	return { text };
+	return { text, queryName: "portal.getDobjByFileName" };
 }
 
 const deprecatedFilterClause = "FILTER NOT EXISTS {[] cpmeta:isNextVersionOf ?dobj}";
@@ -224,7 +224,7 @@ const standardDobjPropsDef = `
 	${timeStartDef}
 	${timeEndDef}`;
 
-export type ObjInfoQuery = Query<"dobj" | "hasNextVersion" | "spec" | "fileName" | "size" | "submTime" | "timeStart" | "timeEnd" | "hasVarInfo" | "hasNextVersion", never>
+export type ObjInfoQuery = NamedQuery<"dobj" | "hasNextVersion" | "spec" | "fileName" | "size" | "submTime" | "timeStart" | "timeEnd" | "hasVarInfo" | "hasNextVersion", never>
 
 export const listKnownDataObjects = (dobjs: string[]): ObjInfoQuery => {
 	const values = dobjs.map(d => `<${config.cpmetaObjectUri}${d}>`).join(' ');
@@ -240,7 +240,7 @@ ${standardDobjPropsDef}
 	BIND(EXISTS{?dobj cpmeta:hasActualVariable [] } AS ?hasVarInfo)
 }`;
 
-	return { text };
+	return { text, queryName: "portal.listKnownDataObjects" };
 };
 
 const getPidListFilter = (pidsList: (string | null)[]) => {
@@ -322,6 +322,7 @@ offset ${paging.offset || 0} limit ${paging.limit || 20}`;
 export function listFilteredDataObjects(params: QueryParameters): ObjInfoQuery {
 	const selections = `?dobj ?hasNextVersion ?${SPECCOL} ?fileName ?size ?submTime ?timeStart ?timeEnd`;
 	return {
+		queryName: "portal.listFilteredDataObjects",
 		text: `# listFilteredDataObjects${filteredObjectsQuery(params, selections)}`
 	};
 };
@@ -485,7 +486,7 @@ function getVarFilter(filter: VariableFilterRequest): string {
 	}`;
 }
 
-export const extendedDataObjectInfo = (dobjs: UrlStr[]): Query<"dobj", "station" | "stationId" | "samplingHeight" | "samplingPoint" | "theme" | "themeIcon" | "title" | "description" | "specComments" | "columnNames" | "site" | "hasVarInfo" | "hasExternalLandingPage" | "dois" | "biblioInfo"> => {
+export const extendedDataObjectInfo = (dobjs: UrlStr[]): NamedQuery<"dobj", "station" | "stationId" | "samplingHeight" | "samplingPoint" | "theme" | "themeIcon" | "title" | "description" | "specComments" | "columnNames" | "site" | "hasVarInfo" | "hasExternalLandingPage" | "dois" | "biblioInfo"> => {
 	const dobjsList = dobjs.map(dobj => `<${dobj}>`).join(' ');
 	const text = `# extendedDataObjectInfo
 prefix cpmeta: <${config.cpmetaOntoUri}>
@@ -537,10 +538,10 @@ select distinct ?dobj ?station ?stationId ?samplingHeight ?samplingPoint ?theme 
 	OPTIONAL{ ?dobj cpmeta:hasBiblioInfo ?biblioInfo}
 }`;
 
-	return { text };
+	return { text, queryName: "portal.extendedDataObjectInfo" };
 };
 
-export const stationPositions = (): Query<"station" | "lat" | "lon", never> => {
+export const stationPositions = (): NamedQuery<"station" | "lat" | "lon", never> => {
 	function envriFilter(){
 		switch(config.envri){
 			case "SITES": return "filter exists {?station a <https://meta.fieldsites.se/ontologies/sites/Station>}"
@@ -560,10 +561,10 @@ WHERE {
 	?station cpmeta:hasLatitude ?lat ; cpmeta:hasLongitude ?lon .
 }`;
 
-	return { text };
+	return { text, queryName: "portal.stationPositions" };
 };
 
-export const resourceHelpInfo = (uriList: UrlStr[]): Query<"uri" | "label", "comment" | "webpage"> => {
+export const resourceHelpInfo = (uriList: UrlStr[]): NamedQuery<"uri" | "label", "comment" | "webpage"> => {
 	const text = `select * where{
 	VALUES ?uri { ${uriList.map(uri => '<' + uri + '>').join(' ')} }
 	?uri rdfs:label ?label .
@@ -572,5 +573,5 @@ export const resourceHelpInfo = (uriList: UrlStr[]): Query<"uri" | "label", "com
 }
 order by ?label`;
 
-	return { text };
+	return { text, queryName: "portal.resourceHelpInfo" };
 };

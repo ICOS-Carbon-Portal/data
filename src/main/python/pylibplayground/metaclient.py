@@ -67,12 +67,14 @@ class MetadataClient:
 	def getDataObjectStats(self) -> DobjStats:
 		raise NotImplementedError
 
-	def sparql_select(self, query: str, disable_cache: bool = False) -> SparqlResults:
+	def sparql_select(
+		self, query: str, disable_cache: bool = False, *, query_name: str | None = None
+	) -> SparqlResults:
 		headers: dict[str, str] = {"Accept": "application/json"}
 		if disable_cache:
 			headers["Cache-Control"] = "no-cache"
 			headers["Pragma"] = "no-cache"
-		res = requests.post(url = self._envri.sparql_endpoint, headers=headers, data=bytes(query, "utf-8"))
+		res = requests.post(url = self._envri.sparql_endpoint, headers=headers, data=bytes(query, "utf-8"), params={"queryName": query_name})
 		res.raise_for_status()
 		js = res.json()
 		varnames: list[str] = js["head"]["vars"]
@@ -82,7 +84,7 @@ class MetadataClient:
 
 icos_meta = MetadataClient(ICOS_CONFIG)
 
-spo = icos_meta.sparql_select("select * where{?s ?p ?o} limit 2")
+spo = icos_meta.sparql_select("select * where{?s ?p ?o} limit 2", query_name="pylibplayground.sample_triples")
 o1: BoundValue = spo.bindings[0]["o"]
 
 match o1.type:

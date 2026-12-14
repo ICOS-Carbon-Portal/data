@@ -35,7 +35,9 @@ class MetadataClient:
 	def __init__(self, envri_conf: EnvriConfig):
 		self._envri_conf = envri_conf
 
-	def sparql_select(self, query: str, disable_cache: bool = False) -> SparqlResults:
+	def sparql_select(
+		self, query: str, disable_cache: bool = False, *, query_name: str | None = None
+	) -> SparqlResults:
 		"""
 		Runs a SPARQL SELECT query against the SPARQL endpoint exposed
 		by the Repository.
@@ -46,12 +48,14 @@ class MetadataClient:
 			A boolean flag indicating whether to accept cached SPARQL
 			responses or disable the cache. By default the cache is
 			enabled.
+		:param `query_name`:
+			An optional name identifying the query template.
 		:return:
 			An instance of `SparqlResults` data class, declared in
 			`sparql` module of this library.
 		"""
 		endpoint = self._envri_conf.sparql_endpoint
-		return sparql_select_generic(endpoint, query, disable_cache)
+		return sparql_select_generic(endpoint, query, disable_cache, query_name=query_name)
 
 	def list_datatypes(self) -> list[DobjSpecLite]:
 		"""
@@ -74,7 +78,7 @@ class MetadataClient:
 			(obtainable as e.g. `from icoscp_core.<repo> import data`).
 		"""
 		query = dobj_spec_lite_list(self._envri_conf)
-		qres = self.sparql_select(query)
+		qres = self.sparql_select(query, query_name="icoscp_core.list_datatypes")
 		return [parse_dobj_spec_lite(b) for b in qres.bindings]
 
 	def list_stations(self, of_station_type_uri: str | None | Literal[False] = None ) -> list[StationLite]:
@@ -106,7 +110,7 @@ class MetadataClient:
 			station_type = of_station_type_uri
 
 		query = station_lite_list(station_type, self._envri_conf)
-		qres = self.sparql_select(query)
+		qres = self.sparql_select(query, query_name="icoscp_core.list_stations")
 		return [parse_station(b) for b in qres.bindings]
 
 	def list_data_objects(
@@ -161,7 +165,7 @@ class MetadataClient:
 		object metadata (defined in `queries.dataobjlist` package).
 		"""
 		query = dataobj_lite_list(datatype, station, filters, include_deprecated, order_by, limit, offset, self._envri_conf)
-		qres = self.sparql_select(query)
+		qres = self.sparql_select(query, query_name="icoscp_core.list_data_objects")
 		return [parse_dobj_lite(b) for b in qres.bindings]
 
 	def get_dobj_meta(self, dobj: str | DataObjectLite) -> DataObject:

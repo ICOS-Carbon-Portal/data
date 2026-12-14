@@ -32,7 +32,7 @@ def get_cpb_meta(dobjs: list[URI], meta: MetadataClient) -> list[CpbMetaData]:
 			?objSpec cpmeta:containsDataset ?dsSpec ; cpmeta:hasFormat ?objFormat .
 			optional{{?dobj cpmeta:hasActualColumnNames ?colNames }}
 		}}"""
-	return [_parse_cpb_meta(binding) for binding in meta.sparql_select(query).bindings]
+	return [_parse_cpb_meta(binding) for binding in meta.sparql_select(query, query_name="icoscp_core.get_cpb_meta").bindings]
 
 def _parse_cpb_meta(binding: Binding) -> CpbMetaData:
 	col_names_json = as_opt_str("colNames", binding)
@@ -66,7 +66,7 @@ def get_dataset_cols(dataset_spec: URI, meta: MetadataClient) -> list[DatasetCol
 			is_regex=as_opt_bool("isRegex", binding) or False,
 			flag_col=as_opt_str("flagColTitle", binding)
 		)
-		for binding in meta.sparql_select(query).bindings
+		for binding in meta.sparql_select(query, query_name="icoscp_core.get_dataset_cols").bindings
 	]
 
 def get_good_flags_per_spec(obj_specs: list[URI], meta: MetadataClient) -> dict[URI, list[str]]:
@@ -80,7 +80,7 @@ def get_good_flags_per_spec(obj_specs: list[URI], meta: MetadataClient) -> dict[
 		}}
 		group by ?objFormat
 	"""
-	q_res = meta.sparql_select(query)
+	q_res = meta.sparql_select(query, query_name="icoscp_core.get_good_flags_per_spec")
 	joined = {
 		as_uri("objFormat", binding): as_opt_str("goodFlags", binding)
 		for binding in q_res.bindings

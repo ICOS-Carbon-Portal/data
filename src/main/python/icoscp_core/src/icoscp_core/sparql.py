@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import TypeAlias, TypeVar, Optional, Any, Callable
 from dataclasses import dataclass
+from urllib.parse import parse_qsl, urlencode, urlsplit
 import re
 import json
 
@@ -79,7 +80,14 @@ def _type_error(varname: str, expected: str, bv: BoundValue) -> ValueError:
 	msg = f"Was expecting {expected}, got value {bv} for variable {varname} in SPARQL results"
 	return ValueError(msg)
 
-def get_sparql_select_json(endpoint: str, query: str, disable_cache: bool) -> Any:
+def get_sparql_select_json(
+	endpoint: str, query: str, disable_cache: bool, *, query_name: str | None = None
+) -> Any:
+	if query_name is not None:
+		url = urlsplit(endpoint)
+		params = [(key, value) for key, value in parse_qsl(url.query, keep_blank_values=True) if key != "queryName"]
+		params.append(("queryName", query_name))
+		endpoint = url._replace(query=urlencode(params)).geturl()
 	headers: dict[str, str] = {"Accept": "application/json"}
 	if disable_cache:
 		headers["Cache-Control"] = "no-cache"
@@ -87,8 +95,10 @@ def get_sparql_select_json(endpoint: str, query: str, disable_cache: bool) -> An
 	resp = http_request(endpoint, "SPARQL SELECT", "POST", headers, query)
 	return json.loads(resp.read())
 
-def sparql_select(endpoint: str, query: str, disable_cache: bool) -> SparqlResults:
-	js = get_sparql_select_json(endpoint, query, disable_cache)
+def sparql_select(
+	endpoint: str, query: str, disable_cache: bool, *, query_name: str | None = None
+) -> SparqlResults:
+	js = get_sparql_select_json(endpoint, query, disable_cache, query_name=query_name)
 	varnames: list[str] = js["head"]["vars"]
 	binding_dicts: list[dict[str, Any]] = js["results"]["bindings"]
 	bindings = [{key: _parse_bound_value(v) for key, v in b_dict.items()} for b_dict in binding_dicts]

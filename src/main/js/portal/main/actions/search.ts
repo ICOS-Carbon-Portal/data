@@ -161,9 +161,9 @@ export function getAllFilteredDataObjects(): PortalThunkAction<void>{
 		dispatch(new Payloads.BackendExportQuery(true, sparqClientQuery));
 
 		const options = getOptions(state, new Paging({ objCount: 0, offset: 0, limit: config.exportCSVLimit }));
-		const query = makeQuerySubmittable(listFilteredDataObjects(options).text);
+		const query = listFilteredDataObjects(options);
 
-		sparqlFetchBlob(query).then(blob => {
+		sparqlFetchBlob({ ...query, text: makeQuerySubmittable(query.text) }).then(blob => {
 			const lnk = document.createElement("a");
 			lnk.href = window.URL.createObjectURL(blob);
 			lnk.download = config.searchResultsCSVName[config.envri];

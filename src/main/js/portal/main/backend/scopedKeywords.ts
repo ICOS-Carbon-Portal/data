@@ -1,7 +1,6 @@
-import { Query } from "icos-cp-backend";
 import localConfig from '../config';
 import commonConfig from '../../../common/main/config';
-import {sparqlFetchAndParse} from './SparqlFetch'
+import { NamedQuery, sparqlFetchAndParse } from './SparqlFetch'
 import { sparqlParsers } from "./sparql";
 import { UrlStr } from "./declarations";
 import {distinct} from '../utils';
@@ -20,7 +19,7 @@ export default{
 const config = Object.assign(commonConfig, localConfig);
 
 //proj keywords are inherited
-export function specKeywordsQuery(): Query<'spec' | 'keywords', never>{
+export function specKeywordsQuery(): NamedQuery<'spec' | 'keywords', never>{
 	const text = `# spec keywords
 prefix cpmeta: <${commonConfig.cpmetaOntoUri}>
 prefix xsd: <http://www.w3.org/2001/XMLSchema#>
@@ -35,7 +34,7 @@ where{
 	}
 	filter not exists {?proj cpmeta:hasHideFromSearchPolicy "true"^^xsd:boolean}
 }`;
-	return {text};
+	return {text, queryName: "portal.specKeywordsQuery"};
 }
 
 function getUniqueKeywords(query: QueryParameters): Promise<string[]>{
@@ -51,14 +50,16 @@ function getUniqueKeywords(query: QueryParameters): Promise<string[]>{
 	).then(res => distinct(res.rows.flatMap(r => r.keywords)));
 }
 
-function filteredKeywordsQuery(params: QueryParameters): Query<'keywords', never>{
+function filteredKeywordsQuery(params: QueryParameters): NamedQuery<'keywords', never>{
 	const prefixes: string = `
 prefix cpmeta: <${config.cpmetaOntoUri}>
 prefix prov: <http://www.w3.org/ns/prov#>
 prefix xsd: <http://www.w3.org/2001/XMLSchema#>
 prefix geo: <http://www.opengis.net/ont/geosparql#>`
 
-	return {text: `# filteredKeywordsQuery
+	return {
+		queryName: "portal.filteredKeywordsQuery",
+		text: `# filteredKeywordsQuery
 ${prefixes}
 select (cpmeta:distinct_keywords() as ?keywords)
 ${envriFilteringFromClauses}

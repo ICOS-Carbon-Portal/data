@@ -1,4 +1,4 @@
-import { sparqlFetch, sparqlFetchAndParse } from './backend/SparqlFetch';
+import { sparqlFetch, sparqlFetchAndParse, sparqlFetchJson } from './backend/SparqlFetch';
 import * as queries from './sparqlQueries';
 import commonConfig from '../../common/main/config';
 import localConfig from './config';
@@ -14,7 +14,7 @@ import {Filter} from "./models/SpecTable";
 import {QueryParameters} from "./actions/types";
 import { SpecTableSerialized } from './models/CompositeSpecTable';
 import { References } from '../../common/main/metacore';
-import {getJson, sparql} from 'icos-cp-backend';
+import {getJson} from 'icos-cp-backend';
 import { feature } from 'topojson-client';
 import { GeometryCollection } from "topojson-specification";
 import { PersistedMapPropsExtended } from './models/InitMap';
@@ -199,14 +199,14 @@ const fetchAndParseDataObjects = (query: ObjInfoQuery) => {
 	}));
 };
 
-export function sparqlFetchBlob(queryTxt: string, acceptCachedResults: boolean = true) {
-	return sparqlFetch(queryTxt, config.sparqlEndpoint, 'CSV', acceptCachedResults)
+export function sparqlFetchBlob(query: ObjInfoQuery, acceptCachedResults: boolean = true) {
+	return sparqlFetch(query, config.sparqlEndpoint, 'CSV', acceptCachedResults)
 		.then(resp => resp.blob());
 }
 
 export function checkDobjExists(search: Sha256Str, showDeprecated: Boolean): Promise<boolean> {
 	const query = queries.findDobjByUrlId(search, showDeprecated);
-	return sparql(query, config.sparqlEndpoint, true).then(res => res.results.bindings.length > 0);
+	return sparqlFetchJson(query, config.sparqlEndpoint).then(res => res.results.bindings.length > 0);
 }
 
 export function searchDobjByFileName(fileName: string, showDeprecated: Boolean): Promise<{dobj: Sha256Str}[]> {
