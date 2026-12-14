@@ -34,11 +34,13 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 class IngestionUploadTask(
-	ingSpec: IngestionSpec,
+	ingReq: IngestionRequest,
 	originalFile: Path,
 	colsMeta: ColumnsMeta
 )(using ExecutionContext) extends UploadTask{
 	import IngestionUploadTask.{RowParser, IngestionSink}
+
+	private val ingSpec = ingReq.spec
 
 	private val binTableConverter = new TimeSeriesToBinTableConverter(colsMeta)
 	private val defaultColumnFormats = ColumnsMetaWithTsCol(colsMeta, "TIMESTAMP")
@@ -125,7 +127,7 @@ class IngestionUploadTask(
 			case `plainFile` => 
 				Flow.apply[ByteString]
 			case `zipEncoding` =>
-				ZipValidator.unzipIfValid(ZipEntryFlow.singleEntryUnzip, ingSpec.isReingestion)
+				ZipValidator.unzipIfValid(ZipEntryFlow.singleEntryUnzip, ingReq.isReingestion)
 
 			case encUri => throw new CpDataException("Unsupported encoding " + encoding.label.getOrElse(encUri.toString))
 		}
@@ -144,31 +146,27 @@ class IngestionUploadTask(
 	}
 }
 
+/** What is ingested (spec) and in which situation: a re-ingestion re-reads the file already stored on the server */
+case class IngestionRequest(spec: IngestionSpec, isReingestion: Boolean)
+
 class IngestionSpec(
 	val objSpec: DataObjectSpec,
 	val nRows: Option[Int],
 	val objInfo: Option[DataObject],
 	val timeZoneOffset: Option[Int]
 ):
-	def this(dobj: DataObject) = this(
-		dobj.specification,
-		dobj.specificInfo.toOption.flatMap(_.nRows),
-		Some(dobj),
-		dobj.specificInfo.toOption.flatMap(_.acquisition.station.timeZoneOffset)
-	)
-
-	def isReingestion: Boolean = this.isInstanceOf[Reingestion]
-
 	def label: String = objInfo match
 		case Some(dobj) => s"${dobj.fileName} (${dobj.hash.id})"
 		case None => objSpec.self.label.getOrElse(objSpec.self.uri.toString)
 	
 
-trait Reingestion extends IngestionSpec
-
 object IngestionSpec{
-	def apply(dobj: DataObject): IngestionSpec = new IngestionSpec(dobj)
-	def forReingestion(dobj: DataObject): IngestionSpec = new IngestionSpec(dobj) with Reingestion
+	def apply(dobj: DataObject): IngestionSpec = new IngestionSpec(
+		dobj.specification,
+		dobj.specificInfo.toOption.flatMap(_.nRows),
+		Some(dobj),
+		dobj.specificInfo.toOption.flatMap(_.acquisition.station.timeZoneOffset)
+	)
 }
 
 object IngestionUploadTask{
@@ -176,13 +174,13 @@ object IngestionUploadTask{
 	type RowParser = Flow[String, TableRow, Future[IngestionMetadataExtract]]
 	type IngestionSink = Sink[ByteString, Future[UploadTaskResult]]
 
-	def apply(ingSpec: IngestionSpec, originalFile: Path, meta: MetaClient): Future[IngestionUploadTask] = {
+	def apply(ingReq: IngestionRequest, originalFile: Path, meta: MetaClient): Future[IngestionUploadTask] = {
 		import meta.dispatcher
 
-		val formatsFut = getColumnFormats(ingSpec.objSpec.self.uri, meta.sparql)
+		val formatsFut = getColumnFormats(ingReq.spec.objSpec.self.uri, meta.sparql)
 
 		for(formats <- formatsFut) yield
-			new IngestionUploadTask(ingSpec, originalFile, formats)
+			new IngestionUploadTask(ingReq, originalFile, formats)
 	}
 
 	def getColumnFormats(objSpec: URI, sparql: SparqlClient)(implicit ctxt: ExecutionContext): Future[ColumnsMeta] = {

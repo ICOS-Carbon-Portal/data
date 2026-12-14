@@ -252,9 +252,9 @@ class UploadService(config: UploadConfig, netcdfConf: NetCdfConfig, val meta: Me
 		else if spec.specificDatasetType == DatasetType.StationTimeSeries then
 			val ingSpec = req.fold(
 				ir => new IngestionSpec(spec, ir.nRows, None, Some(0)),// time zone offset is arbitrary for trying ingestion
-				dobj => if isReingestion then IngestionSpec.forReingestion(dobj) else IngestionSpec(dobj)
+				dobj => IngestionSpec(dobj)
 			)
-			IngestionUploadTask.apply(ingSpec, file.toPath, meta)
+			IngestionUploadTask.apply(IngestionRequest(ingSpec, isReingestion), file.toPath, meta)
 
 		else
 			dataFail(s"Could not find ingester for data obj spec ${spec.self.uri}")
