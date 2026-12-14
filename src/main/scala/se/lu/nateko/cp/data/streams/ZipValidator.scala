@@ -54,7 +54,11 @@ object ZipValidator extends FileFormatValidator[ZipValidator.Result]:
 		}
 		.drop(1)
 
-	def unzipIfValidOrBypass(decoder: Unzipper): Unzipper = Flow.fromGraph(GraphDSL.create() {
+	def unzipIfValid(decoder: Unzipper, isReingestion: Boolean): Unzipper =
+		if isReingestion then unzipIfValidOrBypass(decoder)
+		else unzipIfValidOrFail(decoder)
+
+	private def unzipIfValidOrBypass(decoder: Unzipper): Unzipper = Flow.fromGraph(GraphDSL.create() {
 		implicit b =>
 		import GraphDSL.Implicits.*
 
@@ -69,7 +73,7 @@ object ZipValidator extends FileFormatValidator[ZipValidator.Result]:
 		FlowShape(validated.in, merge.out)
 	})
 
-	def unzipIfValidOrFail(decoder: Unzipper): Unzipper = zipWithValidation
+	private def unzipIfValidOrFail(decoder: Unzipper): Unzipper = zipWithValidation
 		.orElse(Source.single(ValidationZero))
 		.map: (bs, res) =>
 			res.errorMessage.fold(bs)(msg => throw CpDataParsingException(msg))

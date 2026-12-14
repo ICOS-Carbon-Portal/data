@@ -56,7 +56,9 @@ class IngestionUploadTaskZipTests extends AnyFunSuite with BeforeAndAfterAll:
 
 	private def ingest(bytes: ByteString, isReingestion: Boolean): UploadTaskResult =
 		val origFile = Files.createTempFile(tmpDir, "orig", null)
-		val ingSpec = new IngestionSpec(zipCsvSpec, Some(1), None, None, isReingestion)
+		val ingSpec =
+			if isReingestion then new IngestionSpec(zipCsvSpec, Some(1), None, None) with Reingestion
+			else new IngestionSpec(zipCsvSpec, Some(1), None, None)
 		val task = new IngestionUploadTask(ingSpec, origFile, colsMeta)
 		Await.result(Source.single(bytes).runWith(task.sink), 5.seconds)
 

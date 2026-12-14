@@ -70,9 +70,9 @@ class ZipValidatorTests extends AnyFunSuite with BeforeAndAfterAll:
 		assert(SpannedZip.errorMessage === Some("Rejecting upload because the file appears to be a part of a multi-zip archive"))
 	}
 
-	// strict unzipping (unzipIfValidOrFail) must agree with assertFormat on every input
+	// strict unzipping (unzipIfValid for new uploads) must agree with assertFormat on every input
 
-	private val strictUnzip = unzipIfValidOrFail(singleEntryUnzip)
+	private val strictUnzip = unzipIfValid(singleEntryUnzip, isReingestion = false)
 
 	private def runStrict(source: Source[ByteString, ?]) =
 		Await.ready(source.via(strictUnzip).runFold(ByteString.empty)(_ ++ _), 2.seconds).value.get

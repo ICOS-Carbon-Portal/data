@@ -81,7 +81,7 @@ class UploadService(config: UploadConfig, netcdfConf: NetCdfConfig, val meta: Me
 		Files.delete(origFile)
 		meta.lookupObjSpec(objSpec).flatMap{spec =>
 			val ingReq = new IngestRequest(origFile.toFile, spec, nRows, varnames)
-			ingestionTaskFut(Left(ingReq), isReingestion = false)
+			ingestionTaskFut(Left(ingReq))
 		}.map{task =>
 
 			def unpackTaskResult(depth: Int)(taskRes: UploadTaskResult): Future[IngestionMetadataExtract | String] = taskRes match{
@@ -214,11 +214,11 @@ class UploadService(config: UploadConfig, netcdfConf: NetCdfConfig, val meta: Me
 				IndexedSeq.empty :+
 				new NotSupportedUploadTask(s"Upload of data objects of level ${spec.dataLevel} is not supported")
 			)
-		else ingestionTaskFut(Right(dobj), isReingestion = false).map{ingestionTask =>
+		else ingestionTaskFut(Right(dobj)).map{ingestionTask =>
 			defaultTasks(dobj) :+ ingestionTask
 		}
 
-	private def ingestionTaskFut(req: Either[IngestRequest, DataObject], isReingestion: Boolean): Future[UploadTask] =
+	private def ingestionTaskFut(req: Either[IngestRequest, DataObject], isReingestion: Boolean = false): Future[UploadTask] =
 		val spec: DataObjectSpec = req.fold(_.spec, _.specification)
 		val file = req.fold(_.file, getFile(_, false))
 		val isTryIngest = req.isLeft
@@ -251,8 +251,8 @@ class UploadService(config: UploadConfig, netcdfConf: NetCdfConfig, val meta: Me
 
 		else if spec.specificDatasetType == DatasetType.StationTimeSeries then
 			val ingSpec = req.fold(
-				ir => new IngestionSpec(spec, ir.nRows, None, Some(0), isReingestion),// time zone offset is arbitrary for trying ingestion
-				dobj => IngestionSpec(dobj, isReingestion)
+				ir => new IngestionSpec(spec, ir.nRows, None, Some(0)),// time zone offset is arbitrary for trying ingestion
+				dobj => if isReingestion then IngestionSpec.forReingestion(dobj) else IngestionSpec(dobj)
 			)
 			IngestionUploadTask.apply(ingSpec, file.toPath, meta)
 

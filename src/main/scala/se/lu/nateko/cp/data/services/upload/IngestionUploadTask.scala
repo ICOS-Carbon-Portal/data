@@ -125,9 +125,7 @@ class IngestionUploadTask(
 			case `plainFile` => 
 				Flow.apply[ByteString]
 			case `zipEncoding` =>
-				// legacy objects may have been stored unzipped despite declaring ZIP encoding
-				if ingSpec.isReingestion then ZipValidator.unzipIfValidOrBypass(ZipEntryFlow.singleEntryUnzip)
-				else ZipValidator.unzipIfValidOrFail(ZipEntryFlow.singleEntryUnzip)
+				ZipValidator.unzipIfValid(ZipEntryFlow.singleEntryUnzip, ingSpec.isReingestion)
 
 			case encUri => throw new CpDataException("Unsupported encoding " + encoding.label.getOrElse(encUri.toString))
 		}
@@ -150,22 +148,27 @@ class IngestionSpec(
 	val objSpec: DataObjectSpec,
 	val nRows: Option[Int],
 	val objInfo: Option[DataObject],
-	val timeZoneOffset: Option[Int],
-	val isReingestion: Boolean
+	val timeZoneOffset: Option[Int]
 ):
+	def this(dobj: DataObject) = this(
+		dobj.specification,
+		dobj.specificInfo.toOption.flatMap(_.nRows),
+		Some(dobj),
+		dobj.specificInfo.toOption.flatMap(_.acquisition.station.timeZoneOffset)
+	)
+
+	def isReingestion: Boolean = this.isInstanceOf[Reingestion]
+
 	def label: String = objInfo match
 		case Some(dobj) => s"${dobj.fileName} (${dobj.hash.id})"
 		case None => objSpec.self.label.getOrElse(objSpec.self.uri.toString)
 	
 
+trait Reingestion extends IngestionSpec
+
 object IngestionSpec{
-	def apply(dobj: DataObject, isReingestion: Boolean): IngestionSpec = new IngestionSpec(
-		dobj.specification,
-		dobj.specificInfo.toOption.flatMap(_.nRows),
-		Some(dobj),
-		dobj.specificInfo.toOption.flatMap(_.acquisition.station.timeZoneOffset),
-		isReingestion
-	)
+	def apply(dobj: DataObject): IngestionSpec = new IngestionSpec(dobj)
+	def forReingestion(dobj: DataObject): IngestionSpec = new IngestionSpec(dobj) with Reingestion
 }
 
 object IngestionUploadTask{

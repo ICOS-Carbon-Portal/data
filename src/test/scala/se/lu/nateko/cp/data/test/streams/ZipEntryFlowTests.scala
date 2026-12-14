@@ -23,8 +23,8 @@ import scala.concurrent.duration.DurationInt
 
 class ZipEntryFlowTests extends AnyFunSuite with BeforeAndAfterAll{
 	private given system: ActorSystem = ActorSystem("ZipEntryFlowTests")
-	val singleEntryUnzipIfZip = ZipValidator.unzipIfValidOrBypass(singleEntryUnzip)
-	val singleEntryUnzipStrict = ZipValidator.unzipIfValidOrFail(singleEntryUnzip)
+	val singleEntryUnzipIfZip = ZipValidator.unzipIfValid(singleEntryUnzip, isReingestion = true)
+	val singleEntryUnzipStrict = ZipValidator.unzipIfValid(singleEntryUnzip, isReingestion = false)
 
 	override def afterAll(): Unit = {
 		system.terminate()
