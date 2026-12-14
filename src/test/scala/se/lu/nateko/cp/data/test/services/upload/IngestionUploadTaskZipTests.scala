@@ -63,9 +63,16 @@ class IngestionUploadTaskZipTests extends AnyFunSuite with BeforeAndAfterAll:
 		case other =>
 			fail(s"Expected IngestionFailure(CpDataParsingException($expectedMsg)), got $other")
 
+	private val plainCsv = ByteString("TIMESTAMP,value\n2020-01-01T00:00:00Z,1.5\n")
+
 	test("Upload of non-ZIP bytes for a ZIP-encoded spec is rejected"){
-		val plainCsv = ByteString("TIMESTAMP,value\n2020-01-01T00:00:00Z,1.5\n")
 		assertParsingFailure(ingest(plainCsv), "Not a ZIP file")
+	}
+
+	test("Re-ingestion of a legacy object stored unzipped despite ZIP encoding falls back to plain data"){
+		ingest(plainCsv) match
+			case IngestionSuccess(_) => succeed
+			case other => fail(s"Expected IngestionSuccess, got $other")
 	}
 
 	test("Upload of an empty file for a ZIP-encoded spec is rejected"){
