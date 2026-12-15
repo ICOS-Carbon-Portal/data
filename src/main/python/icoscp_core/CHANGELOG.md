@@ -7,7 +7,7 @@ The format is based on
 
 ## [Unreleased]
 
-## [0.3.14] — YYYY-MM-DD
+## [0.3.14] — 2026-12-15
 
 ### Changed
 
