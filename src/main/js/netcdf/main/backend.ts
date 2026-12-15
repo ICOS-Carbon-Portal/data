@@ -75,8 +75,7 @@ export const getTimeserie = ({ objId, variable, extraDimInd, x, y }: TimeseriePa
 };
 
 export const getMetadata = (objId: string): Promise<DataObject> => {
-	//TODO Parametrize the meta URL for different ENVRIes
-	return getJson(`https://meta.icos-cp.eu/objects/${objId}?format=json`);
+	return getJson(`${config.metaBaseUri}/objects/${objId}?format=json`);
 };
 
 
