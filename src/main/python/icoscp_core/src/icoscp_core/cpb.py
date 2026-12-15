@@ -310,6 +310,7 @@ class ColumnLookupByLabel:
 		for re_col in self._regex_cols:
 			if re_col["regex"].match(col_label):
 				return re_col["col"]
+		return None
 
 _fmt_uri_to_fmt = {
 	'int32':'INT',
