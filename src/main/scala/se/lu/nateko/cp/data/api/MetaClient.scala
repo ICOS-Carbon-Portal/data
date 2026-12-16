@@ -98,7 +98,7 @@ class MetaClient(config: MetaServiceConfig)(using val system: ActorSystem, envri
 				|select * where{
 				|	<$collUri> dcterms:title ?title
 				|}""".stripMargin
-			val collFut = sparql.selectMap(titleQuery, "data.collectionTitle")(
+			val collFut = sparql.selectMap(titleQuery, "cpdata.collectionTitle")(
 				_.get("title").collect:
 					case BoundLiteral(title, _) => PlainStaticCollection(collUri, hash, title)
 			).map(_.head)
@@ -111,7 +111,7 @@ class MetaClient(config: MetaServiceConfig)(using val system: ActorSystem, envri
 				|		{?desc a cpmeta:Collection ; dcterms:title ?title}
 				|	}
 				|}""".stripMargin
-			val membersFut = sparql.selectMap(descendantsQuery, "data.collectionDescendants"): binding =>
+			val membersFut = sparql.selectMap(descendantsQuery, "cpdata.collectionDescendants"): binding =>
 				val membUri = binding.get("desc").collect{case BoundUri(uri) => uri}.get
 				val membHash = Sha256Sum.fromBase64Url(membUri.getPath.split("/").last).get
 
@@ -139,7 +139,7 @@ class MetaClient(config: MetaServiceConfig)(using val system: ActorSystem, envri
 			|	}
 			|}""".stripMargin
 
-		sparql.selectMap(query, "data.lookupObjFormat")(
+		sparql.selectMap(query, "cpdata.lookupObjFormat")(
 			_.get("format").collect{
 				case BoundUri(format) => Some(format)
 				case BoundLiteral(_, _) => None
@@ -195,7 +195,7 @@ class MetaClient(config: MetaServiceConfig)(using val system: ActorSystem, envri
 				|?station cpmeta:hasStationId ?$stationVar .
 			|}""".stripMargin
 
-		sparql.selectMap(query, "data.getStationsWhereUserIsPi")(
+		sparql.selectMap(query, "cpdata.getStationsWhereUserIsPi")(
 			_.get(stationVar).collect{
 				case BoundLiteral(StationId(id), _) => id
 			}
@@ -210,7 +210,7 @@ class MetaClient(config: MetaServiceConfig)(using val system: ActorSystem, envri
 			|	?dobj <http://purl.org/dc/terms/license> ?lic
 			|}""".stripMargin
 
-		sparql.selectMap(query, "data.listLicences")(
+		sparql.selectMap(query, "cpdata.listLicences")(
 			_.get("lic").collect{ case BoundUri(uri) => uri }
 		)
 	}
@@ -262,7 +262,7 @@ class MetaClient(config: MetaServiceConfig)(using val system: ActorSystem, envri
 			|	?dobj cpmeta:hasName ?fileName .
 			|	?dobj cpmeta:hasObjectSpec/cpmeta:hasFormat ?format .
 			|}""".stripMargin
-		Source.lazyFuture(() => sparqlDobjStorageInfos(query, "data.getDobjStorageInfos")).mapConcat(identity)
+		Source.lazyFuture(() => sparqlDobjStorageInfos(query, "cpdata.getDobjStorageInfos")).mapConcat(identity)
 	}
 
 	val docObjsStorageInfos: Source[DobjStorageInfo, Any] = {
@@ -272,7 +272,7 @@ class MetaClient(config: MetaServiceConfig)(using val system: ActorSystem, envri
 			|	?dobj cpmeta:hasName ?fileName .
 			|	?dobj cpmeta:hasSizeInBytes ?size .
 			|}""".stripMargin
-		Source.lazyFuture(() => sparqlDobjStorageInfos(query, "data.docObjsStorageInfos")).mapConcat(identity)
+		Source.lazyFuture(() => sparqlDobjStorageInfos(query, "cpdata.docObjsStorageInfos")).mapConcat(identity)
 	}
 
 	private def objStorageInfos(paging: Paging): Future[Seq[DobjStorageInfo]] = {
@@ -292,7 +292,7 @@ class MetaClient(config: MetaServiceConfig)(using val system: ActorSystem, envri
 			|	filter(bound(?spec)) #needed due to issue https://github.com/ICOS-Carbon-Portal/meta/issues/105
 			|	?spec cpmeta:hasFormat ?format .
 			|}""".stripMargin
-		sparqlDobjStorageInfos(query, "data.pagedDobjStorageInfos")
+		sparqlDobjStorageInfos(query, "cpdata.pagedDobjStorageInfos")
 	}
 
 	private def sparqlDobjStorageInfos(query: String, queryName: String): Future[IndexedSeq[DobjStorageInfo]] =
@@ -316,7 +316,7 @@ class MetaClient(config: MetaServiceConfig)(using val system: ActorSystem, envri
 			|	optional{?newDobj cpmeta:isNextVersionOf ?dobj}
 			|} order by ?submTime""".stripMargin
 
-		sparql.selectMap(query, "data.getSameFilenameInfo")(binding => Try{
+		sparql.selectMap(query, "cpdata.getSameFilenameInfo")(binding => Try{
 			val dobj = dobjHash(asResource(binding, "dobj"))
 			val submTime = Instant.parse(asLiteral(binding, "submTime"))
 			val newV = asResourceOpt(binding, "newDobj").map(dobjHash)

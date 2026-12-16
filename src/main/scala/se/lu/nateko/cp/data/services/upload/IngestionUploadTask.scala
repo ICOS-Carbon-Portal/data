@@ -198,7 +198,7 @@ object IngestionUploadTask{
 		|	OPTIONAL{?column cpmeta:isOptionalColumn ?isOptional}
 		|}""".stripMargin
 
-		sparql.select(query, "data.getColumnFormats").map{ssr =>
+		sparql.select(query, "cpdata.getColumnFormats").map{ssr =>
 			val colMetas = ssr.results.bindings.flatMap{binding =>
 				val colNameOpt = binding.get("colTitle").collect{case BoundLiteral(col, _) => col}
 				val valFormatOpt = binding.get("valFormat").collect{
