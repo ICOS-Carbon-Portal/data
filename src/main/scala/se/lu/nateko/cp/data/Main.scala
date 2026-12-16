@@ -147,9 +147,7 @@ object Main extends App:
 	}
 
 	private def initSentry(config: CpdataConfig): Unit =
-		val dsn = config.sentry.backendDsn.trim
-		if dsn.nonEmpty then
-			Sentry.init(options => options.setDsn(dsn))
+		SentrySetup.init(config)
 
 	private def shutdownPostgis(): Unit =
 		postgisWriter.close()
