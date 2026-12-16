@@ -7,7 +7,7 @@ import Storage from './models/Storage';
 import {FilterRequest} from './models/FilterRequest';
 import {UrlStr, Sha256Str, AsyncResult} from "./backend/declarations";
 import { sparqlParsers } from "./backend/sparql";
-import { Profile, ExtendedDobjInfo, TsSetting, TsSettings, User, WhoAmI, LabelLookup, StationPos4326Lookup} from "./models/State";
+import { Profile, ExtendedDobjInfo, TsSetting, TsSettings, User, WhoAmI, LabelLookup, StationDomain, StationPos4326Lookup} from "./models/State";
 import {getLastSegmentInUrl, throwError, uppercaseFirstChar} from './utils';
 import {ObjInfoQuery} from "./sparqlQueries";
 import {Filter} from "./models/SpecTable";
@@ -75,10 +75,13 @@ function fetchStationPositions(): Promise<StationPos4326Lookup> {
 	return sparqlFetchAndParse(query, b => ({
 		station: b.station.value,
 		lon: parseFloat(b.lon.value),
-		lat: parseFloat(b.lat.value)
+		lat: parseFloat(b.lat.value),
+		id: b.id.value,
+		name: b.name?.value,
+		domain: b.domain?.value as StationDomain | undefined
 	})).then(sparqlRes => sparqlRes.rows.reduce<StationPos4326Lookup>(
-		(acc, stLatLon) => {
-			acc[stLatLon.station] = stLatLon;
+		(acc, row) => {
+			acc[row.station] = {lon: row.lon, lat: row.lat, id: row.id, name: row.name, domain: row.domain};
 			return acc;
 		},
 		{}
