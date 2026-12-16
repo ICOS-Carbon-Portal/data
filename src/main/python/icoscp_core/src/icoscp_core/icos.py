@@ -32,6 +32,6 @@ def station_class_lookup() -> dict[URI, str]:
 	statClassQuery = f"select * where{{?station <{onto_uri('hasStationClass')}> ?class}}"
 	_station_class_lookup = {
 		as_uri('station', row): as_string('class', row)
-			for row in meta.sparql_select(statClassQuery, query_name="icoscp_core.station_class_lookup").bindings
+			for row in meta.sparql_select(statClassQuery).bindings
 	}
 	return _station_class_lookup
