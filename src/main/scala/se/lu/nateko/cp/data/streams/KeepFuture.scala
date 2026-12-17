@@ -22,6 +22,7 @@ object KeepFuture:
 			lf.transformWith{lTry =>
 				rf.transform{rTry =>
 					(lTry, rTry) match{
+						case (Failure(lErr), Failure(rErr)) if lErr eq rErr => Failure(lErr)
 						case (Failure(lErr), Failure(rErr)) => Failure(new CpDataException(lErr.getMessage + "\n" + rErr.getMessage))
 						case _ => tm(lTry, rTry)
 					}

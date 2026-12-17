@@ -34,11 +34,13 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 class IngestionUploadTask(
-	ingSpec: IngestionSpec,
+	ingReq: IngestionRequest,
 	originalFile: Path,
 	colsMeta: ColumnsMeta
 )(using ExecutionContext) extends UploadTask{
 	import IngestionUploadTask.{RowParser, IngestionSink}
+
+	private val ingSpec = ingReq.spec
 
 	private val binTableConverter = new TimeSeriesToBinTableConverter(colsMeta)
 	private val defaultColumnFormats = ColumnsMetaWithTsCol(colsMeta, "TIMESTAMP")
@@ -125,7 +127,7 @@ class IngestionUploadTask(
 			case `plainFile` => 
 				Flow.apply[ByteString]
 			case `zipEncoding` =>
-				ZipValidator.unzipIfValidOrBypass(ZipEntryFlow.singleEntryUnzip)
+				ZipValidator.unzipIfValid(ZipEntryFlow.singleEntryUnzip, ingReq.isReingestion)
 
 			case encUri => throw new CpDataException("Unsupported encoding " + encoding.label.getOrElse(encUri.toString))
 		}
@@ -143,6 +145,8 @@ class IngestionUploadTask(
 		})
 	}
 }
+
+case class IngestionRequest(spec: IngestionSpec, isReingestion: Boolean)
 
 class IngestionSpec(
 	val objSpec: DataObjectSpec,
@@ -169,13 +173,13 @@ object IngestionUploadTask{
 	type RowParser = Flow[String, TableRow, Future[IngestionMetadataExtract]]
 	type IngestionSink = Sink[ByteString, Future[UploadTaskResult]]
 
-	def apply(ingSpec: IngestionSpec, originalFile: Path, meta: MetaClient): Future[IngestionUploadTask] = {
+	def apply(ingReq: IngestionRequest, originalFile: Path, meta: MetaClient): Future[IngestionUploadTask] = {
 		import meta.dispatcher
 
-		val formatsFut = getColumnFormats(ingSpec.objSpec.self.uri, meta.sparql)
+		val formatsFut = getColumnFormats(ingReq.spec.objSpec.self.uri, meta.sparql)
 
 		for(formats <- formatsFut) yield
-			new IngestionUploadTask(ingSpec, originalFile, formats)
+			new IngestionUploadTask(ingReq, originalFile, formats)
 	}
 
 	def getColumnFormats(objSpec: URI, sparql: SparqlClient)(implicit ctxt: ExecutionContext): Future[ColumnsMeta] = {

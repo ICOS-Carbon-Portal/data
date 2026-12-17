@@ -116,7 +116,7 @@ class UploadService(config: UploadConfig, netcdfConf: NetCdfConfig, val meta: Me
 			_ <- meta.userIsAllowedUpload(dataObj, user);
 			origFile = getFile(dataObj, false);
 			ingTask <- {
-				if(origFile.exists) ingestionTaskFut(Right(dataObj))
+				if(origFile.exists) ingestionTaskFut(Right(dataObj), isReingestion = true)
 				else Future.failed(new FileNotFoundException(
 					s"File for ${dataObj.hash} not found on the server, can not reingest"
 				))
@@ -218,7 +218,7 @@ class UploadService(config: UploadConfig, netcdfConf: NetCdfConfig, val meta: Me
 			defaultTasks(dobj) :+ ingestionTask
 		}
 
-	private def ingestionTaskFut(req: Either[IngestRequest, DataObject]): Future[UploadTask] =
+	private def ingestionTaskFut(req: Either[IngestRequest, DataObject], isReingestion: Boolean = false): Future[UploadTask] =
 		val spec: DataObjectSpec = req.fold(_.spec, _.specification)
 		val file = req.fold(_.file, getFile(_, false))
 		val isTryIngest = req.isLeft
@@ -254,7 +254,7 @@ class UploadService(config: UploadConfig, netcdfConf: NetCdfConfig, val meta: Me
 				ir => new IngestionSpec(spec, ir.nRows, None, Some(0)),// time zone offset is arbitrary for trying ingestion
 				dobj => IngestionSpec(dobj)
 			)
-			IngestionUploadTask.apply(ingSpec, file.toPath, meta)
+			IngestionUploadTask.apply(IngestionRequest(ingSpec, isReingestion), file.toPath, meta)
 
 		else
 			dataFail(s"Could not find ingester for data obj spec ${spec.self.uri}")
