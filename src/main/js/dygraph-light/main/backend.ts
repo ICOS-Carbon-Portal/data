@@ -1,4 +1,5 @@
 import {sparql, getBinaryTable, TableFormat} from 'icos-cp-backend';
+import { sparqlEndpointWithQueryName } from '../../common/main/sparqlEndpoint';
 import {objectSpecification, ObjectSpecConfig} from '../../common/main/sparqlQueries';
 import TableFormatCache from "../../common/main/TableFormatCache";
 import { MetaWithTableFormat } from './LabelMaker'
@@ -7,7 +8,7 @@ export function getTableFormatNrows(config: ObjectSpecConfig, objIds: string[]):
 	const query = objectSpecification(config, objIds);
 	const tfCache = new TableFormatCache(config);
 
-	return sparql(query, config.sparqlEndpoint, true)
+	return sparql(query, sparqlEndpointWithQueryName("dygraph-light.objectSpecification"), true)
 		.then(
 			sparqlResult => {
 				const bindings = sparqlResult.results.bindings;

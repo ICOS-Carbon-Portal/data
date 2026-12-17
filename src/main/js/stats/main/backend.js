@@ -1,4 +1,5 @@
 import { getJson, sparql, checkStatus } from 'icos-cp-backend';
+import { sparqlEndpointWithQueryName } from '../../common/main/sparqlEndpoint';
 import config from '../../common/main/config';
 import {feature} from 'topojson-client';
 import { getFileNames, getStationLabels, getObjSpecInfo, getContributorNames } from './sparql';
@@ -60,7 +61,7 @@ select ?dobj ?fileName where{
 
 const combineWithFileNames = (aggregationResult) => {
 	const query = getFileNamesFromSparql(aggregationResult._embedded);
-	const sparqlResult = sparql({ text: query }, config.sparqlEndpoint, true);
+	const sparqlResult = sparql({ text: query }, sparqlEndpointWithQueryName("stats.getFileNamesFromSparql"), true);
 
 	return sparqlResult.then(res => {
 		const fileNameMappings = res.results.bindings.reduce((acc, curr) => {

@@ -1,4 +1,5 @@
 import {sparql} from 'icos-cp-backend';
+import { sparqlEndpointWithQueryName } from '../../common/main/sparqlEndpoint';
 import config from './config';
 import commonConfig from '../../common/main/config';
 
@@ -10,7 +11,7 @@ export function getObjSpecInfo(specUris){
 		?spec cpmeta:hasDataLevel ?level ; cpmeta:hasAssociatedProject ?project .
 		?project rdfs:label ?projectLabel .
 	}`;
-	return sparqlParser(query, "spec", ["specLabel", "level", "project", "projectLabel"]);
+	return sparqlParser(query, "stats.getObjSpecInfo", "spec", ["specLabel", "level", "project", "projectLabel"]);
 }
 
 export function getStationLabels(stationUris){
@@ -20,7 +21,7 @@ export function getStationLabels(stationUris){
 			?station cpmeta:hasStationId ?id ; cpmeta:hasName ?name .
 			bind (concat("(", ?id, ") ", ?name) as ?label)
 		}`;
-	return sparqlLabels(query, "station", "label");
+	return sparqlLabels(query, "stats.getStationLabels", "station", "label");
 }
 
 export function getFileNames(dobjUris){
@@ -29,7 +30,7 @@ export function getFileNames(dobjUris){
 			values ?dobj { <${dobjUris.filter(uri => uri != "").join("> <")}> }
 			?dobj cpmeta:hasName ?fname .
 		}`;
-	return sparqlLabels(query, "dobj", "fname");
+	return sparqlLabels(query, "stats.getFileNames", "dobj", "fname");
 }
 
 export function getContributorNames(contribUris){
@@ -44,7 +45,7 @@ export function getContributorNames(contribUris){
 			BIND(if(bound(?orgName), ?orgName, CONCAT(?firstName, " ", ?lastName)) AS ?name)
 			filter(bound(?name))
 		}`;
-	return sparqlLabels(query, "contrib", "name");
+	return sparqlLabels(query, "stats.getContributorNames", "contrib", "name");
 }
 
 export function getStationCountryCodes(){
@@ -52,13 +53,13 @@ export function getStationCountryCodes(){
 		select ?station ?countryCode where{
 			?station cpmeta:countryCode ?countryCode .
 		}`;
-	return sparqlLabels(query, "station", "countryCode");
+	return sparqlLabels(query, "stats.getStationCountryCodes", "station", "countryCode");
 }
 
 //Returns a Promise of a dictionary-object with labels
-function sparqlLabels(query, resourceVar, labelVar){
+function sparqlLabels(query, queryName, resourceVar, labelVar){
 
-	return sparql({text: query}, config.sparqlEndpoint, false).then(sparqlResults =>
+	return sparql({text: query}, sparqlEndpointWithQueryName(queryName), false).then(sparqlResults =>
 		sparqlResults.results.bindings.reduce(
 			(acc, curr) => {
 				acc[curr[resourceVar].value] = curr[labelVar].value;
@@ -69,9 +70,9 @@ function sparqlLabels(query, resourceVar, labelVar){
 	);
 }
 
-function sparqlParser(query, key, valueKeys){
+function sparqlParser(query, queryName, key, valueKeys){
 
-	return sparql({text: query}, config.sparqlEndpoint, false).then(sparqlResults =>
+	return sparql({text: query}, sparqlEndpointWithQueryName(queryName), false).then(sparqlResults =>
 		sparqlResults.results.bindings.reduce(
 			(acc, curr) => {
 				acc[curr[key].value] = valueKeys.reduce((acc2, currKey) => {

@@ -42,7 +42,7 @@ class BinTableCsvReader(upload: UploadService)(using envriConf: EnvriConfigs) {
 			".csv"
 		).mkString
 
-		sparql.select(specAndColsQuery(dobj)).flatMap{res =>
+		sparql.select(specAndColsQuery(dobj), "cpdata.specAndCols").flatMap{res =>
 
 			val binding = res.results.bindings.headOption.getOrElse{
 				throw new Exception(s"Data object not found: $dobj")

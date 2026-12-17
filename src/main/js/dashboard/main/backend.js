@@ -1,4 +1,5 @@
 import {sparql, getBinaryTable, tableFormatForSpecies} from 'icos-cp-backend';
+import { sparqlEndpointWithQueryName } from '../../common/main/sparqlEndpoint';
 import * as queries from './sparqlQueries';
 import config from '../../common/main/config';
 
@@ -6,7 +7,7 @@ import config from '../../common/main/config';
 export const fetchStationMeasurement = (stationId, valueType) => {
 	const query = queries.listStationMeasurement(config, stationId);
 
-	return sparql({text: query}, config.sparqlEndpoint, true)
+	return sparql({text: query}, sparqlEndpointWithQueryName("dashboard.listStationMeasurement"), true)
 		.then(sparqlResult => {
 			const bindings = sparqlResult.results.bindings;
 
@@ -28,7 +29,7 @@ export const fetchStationMeasurement = (stationId, valueType) => {
 export const fetchObjectSpecifications = objIds => {
 	const query = queries.objectSpecifications(config, objIds);
 
-	return sparql({text: query}, config.sparqlEndpoint, true)
+	return sparql({text: query}, sparqlEndpointWithQueryName("dashboard.objectSpecifications"), true)
 		.then(sparqlResult => {
 			const bindings = sparqlResult.results.bindings;
 			return bindings.length
@@ -49,7 +50,10 @@ export const fetchObjectSpecifications = objIds => {
 		).then(objects => {
 			return {
 				objects,
-				tf: objects === undefined ? undefined : tableFormatForSpecies(objects[0].objSpec, config)
+				tf: objects === undefined ? undefined : tableFormatForSpecies(objects[0].objSpec, {
+					...config,
+					sparqlEndpoint: sparqlEndpointWithQueryName("tableFormatForSpecies")
+				})
 			};
 		})
 		.then(({objects, tf}) => {

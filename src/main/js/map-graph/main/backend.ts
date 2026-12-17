@@ -1,11 +1,12 @@
 import {sparql, getBinaryTable, tableFormatForSpecies, TableFormat, BinTable} from 'icos-cp-backend';
+import { sparqlEndpointWithQueryName } from '../../common/main/sparqlEndpoint';
 import {objectSpecification, Config} from './sparqlQueries';
 
 
 export function getTableFormatNrows(config: Config, objId: string){
 	const query = objectSpecification(config, objId);
 
-	return sparql(query, config.sparqlEndpoint, true)
+	return sparql(query, sparqlEndpointWithQueryName("map-graph.objectSpecification"), true)
 		.then(
 			sparqlResult => {
 				const solution = sparqlResult.results.bindings[0];
@@ -18,7 +19,10 @@ export function getTableFormatNrows(config: Config, objId: string){
 					: Promise.reject(new Error(`Data object ${objId} does not exist or is not an ingested time series`));
 			}
 		).then(
-			({objSpec, nRows, colNames}) => tableFormatForSpecies(objSpec, config)
+			({objSpec, nRows, colNames}) => tableFormatForSpecies(objSpec, {
+				...config,
+				sparqlEndpoint: sparqlEndpointWithQueryName("tableFormatForSpecies")
+			})
 				.then(tableFormat => {
 					return {
 						tableFormat: colNames ? tableFormat.withColumnNames(colNames) : tableFormat,

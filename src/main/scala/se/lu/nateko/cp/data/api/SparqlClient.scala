@@ -34,7 +34,10 @@ class SparqlClient(url: URI)(using system: ActorSystem) {
 	private val acceptCsv = Accept(MediaTypes.`text/csv`)
 	private val nocache = `Cache-Control`(CacheDirectives.`no-cache`)
 
-	private def httpPost(entity: String, accept: Accept, longRunning: Boolean = false): Future[HttpResponse] = {
+	private val endpoint = Uri(url.toString)
+	private val endpointParams = endpoint.query().filterNot(_._1 == "queryName").toVector
+
+	private def httpPost(entity: String, queryName: String, accept: Accept, longRunning: Boolean = false): Future[HttpResponse] = {
 		import ConnectionPoolSettings.default
 
 		val connPoolSettings: ConnectionPoolSettings = if(longRunning)
@@ -47,7 +50,7 @@ class SparqlClient(url: URI)(using system: ActorSystem) {
 		Http().singleRequest(
 			HttpRequest(
 				method = HttpMethods.POST,
-				uri = url.toString,
+				uri = endpoint.withQuery(Uri.Query((endpointParams :+ ("queryName" -> queryName))*)),
 				headers = accept :: nocache :: Nil,
 				entity = entity
 			),
@@ -55,8 +58,8 @@ class SparqlClient(url: URI)(using system: ActorSystem) {
 		)
 	}
 
-	def select(selectQuery: String): Future[SparqlSelectResult] = {
-		httpPost(selectQuery, acceptJson).flatMap(
+	def select(selectQuery: String, queryName: String): Future[SparqlSelectResult] = {
+		httpPost(selectQuery, queryName, acceptJson).flatMap(
 			resp => resp.status match {
 				case StatusCodes.OK =>
 					val entity = resp.entity.contentType.mediaType match {
@@ -77,11 +80,11 @@ class SparqlClient(url: URI)(using system: ActorSystem) {
 		)
 	}
 
-	def selectMap[T](query: String)(f: Binding => Option[T]): Future[IndexedSeq[T]] =
-		select(query).map(_.results.bindings.flatMap(f).toIndexedSeq)
+	def selectMap[T](query: String, queryName: String)(f: Binding => Option[T]): Future[IndexedSeq[T]] =
+		select(query, queryName).map(_.results.bindings.flatMap(f).toIndexedSeq)
 
-	def streamedSelect(selectQuery: String): Future[Source[StrBinding, Any]] =
-		httpPost(selectQuery, acceptCsv, longRunning = true)
+	def streamedSelect(selectQuery: String, queryName: String): Future[Source[StrBinding, Any]] =
+		httpPost(selectQuery, queryName, acceptCsv, longRunning = true)
 			.map(_.entity.withoutSizeLimit.dataBytes.via(csvResParser))
 
 	val csvResParser: Flow[ByteString, StrBinding, NotUsed] = TimeSeriesStreams.linesFromUtf8Binary

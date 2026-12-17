@@ -1,13 +1,22 @@
 import {sparql, SparqlResultBinding, SparqlResult, Query} from 'icos-cp-backend';
+import { sparqlEndpointWithQueryName } from '../../../common/main/sparqlEndpoint';
+
+export type NamedQuery<Mandatories extends string, Optionals extends string> =
+	Query<Mandatories, Optionals> & { queryName: string };
+
+export function sparqlFetchJson<Mandatories extends string, Optionals extends string>(
+	query: NamedQuery<Mandatories, Optionals>
+): Promise<SparqlResult<Mandatories, Optionals>> {
+	return sparql<Mandatories, Optionals>(query, sparqlEndpointWithQueryName(query.queryName), true);
+}
 
 export function sparqlFetchAndParse<Mandatories extends string, Optionals extends string, Res extends Row<Mandatories, Optionals>>(
-	query: Query<Mandatories, Optionals>,
-	sparqlEndpoint: string,
+	query: NamedQuery<Mandatories, Optionals>,
 	parser: (resp: SparqlResultBinding<Mandatories, Optionals>) => Res
 ): Promise<{colNames: (Mandatories | Optionals)[], rows: Res[]}> {
 
-	return sparql(query, sparqlEndpoint, true)
-		.then((sparqlRes: SparqlResult<Mandatories, Optionals>) => {
+	return sparqlFetchJson<Mandatories, Optionals>(query)
+		.then(sparqlRes => {
 			try {
 				return {
 					colNames: sparqlRes.head.vars,
@@ -23,7 +32,7 @@ export function sparqlFetchAndParse<Mandatories extends string, Optionals extend
 
 export type SparqlResponseType = 'JSON' | 'CSV' | 'XML' | 'TSV or Turtle'
 
-export function sparqlFetch(queryTxt: string, sparqlEndpoint: string, sparqlResponseType: SparqlResponseType, acceptCachedResults?: boolean): Promise<Response> {
+export function sparqlFetch(query: { text: string, queryName: string }, sparqlResponseType: SparqlResponseType, acceptCachedResults?: boolean): Promise<Response> {
 	const getType = (): string => {
 		switch (sparqlResponseType) {
 			case 'JSON': return 'application/json';
@@ -41,10 +50,10 @@ export function sparqlFetch(queryTxt: string, sparqlEndpoint: string, sparqlResp
 		'Content-Type': 'text/plain'
 	};
 
-	return fetch(sparqlEndpoint, {
+	return fetch(sparqlEndpointWithQueryName(query.queryName), {
 		method: 'post',
 		headers: new Headers({ ...cacheHeader, ...headers }),
-		body: queryTxt
+		body: query.text
 	})
 		.then(resp => {
 			if (resp.ok) {

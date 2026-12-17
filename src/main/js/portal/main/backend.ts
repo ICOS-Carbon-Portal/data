@@ -1,4 +1,4 @@
-import { sparqlFetch, sparqlFetchAndParse } from './backend/SparqlFetch';
+import { sparqlFetch, sparqlFetchAndParse, sparqlFetchJson } from './backend/SparqlFetch';
 import * as queries from './sparqlQueries';
 import commonConfig from '../../common/main/config';
 import localConfig from './config';
@@ -14,7 +14,7 @@ import {Filter} from "./models/SpecTable";
 import {QueryParameters} from "./actions/types";
 import { SpecTableSerialized } from './models/CompositeSpecTable';
 import { References } from '../../common/main/metacore';
-import {getJson, sparql} from 'icos-cp-backend';
+import {getJson} from 'icos-cp-backend';
 import { feature } from 'topojson-client';
 import { GeometryCollection } from "topojson-specification";
 import { PersistedMapPropsExtended } from './models/InitMap';
@@ -27,7 +27,7 @@ const tsSettingsStorage = new Storage();
 const fetchSpecBasics = () => {
 	const query = queries.specBasics();
 
-	return sparqlFetchAndParse(query, config.sparqlEndpoint, b => ({
+	return sparqlFetchAndParse(query, b => ({
 		spec: b.spec.value,
 		project: b.project.value,
 		type: b.type.value,
@@ -42,7 +42,7 @@ const fetchSpecBasics = () => {
 const fetchSpecColumnMeta = () => {
 	const query = queries.specColumnMeta();
 
-	return sparqlFetchAndParse(query, config.sparqlEndpoint, b => ({
+	return sparqlFetchAndParse(query, b => ({
 		spec: b.spec.value,
 		variable: b.variable.value,
 		varTitle: b.varTitle.value,
@@ -55,7 +55,7 @@ const fetchSpecColumnMeta = () => {
 export const fetchDobjOriginsAndCounts = (filters: FilterRequest[]) => {
 	const query = queries.dobjOriginsAndCounts(filters);
 
-	return sparqlFetchAndParse(query, config.sparqlEndpoint, b => ({
+	return sparqlFetchAndParse(query, b => ({
 		spec: b.spec.value,
 		countryCode: b.countryCode?.value,
 		submitter: b.submitter.value,
@@ -72,7 +72,7 @@ export const fetchDobjOriginsAndCounts = (filters: FilterRequest[]) => {
 function fetchStationPositions(): Promise<StationPos4326Lookup> {
 	const query = queries.stationPositions();
 
-	return sparqlFetchAndParse(query, config.sparqlEndpoint, b => ({
+	return sparqlFetchAndParse(query, b => ({
 		station: b.station.value,
 		lon: parseFloat(b.lon.value),
 		lat: parseFloat(b.lat.value)
@@ -101,7 +101,7 @@ export const makeHelpStorageListItem = (item: RawListItem): HelpStorageListEntry
 export function fetchLabelLookup(): Promise<LabelLookup> {
 	const query = queries.labelLookup();
 
-	return sparqlFetchAndParse(query, config.sparqlEndpoint, b => ({
+	return sparqlFetchAndParse(query, b => ({
 		uri: b.uri.value,
 		label: b.label.value,
 		comment: b.comment?.value,
@@ -186,7 +186,7 @@ export function fetchFilteredDataObjects(options: QueryParameters){
 }
 
 const fetchAndParseDataObjects = (query: ObjInfoQuery) => {
-	return sparqlFetchAndParse(query, config.sparqlEndpoint, b => ({
+	return sparqlFetchAndParse(query, b => ({
 		dobj: sparqlParsers.fromUrl(b.dobj),
 		hasNextVersion: sparqlParsers.fromBoolean(b.hasNextVersion),
 		spec: sparqlParsers.fromUrl(b.spec),
@@ -199,20 +199,20 @@ const fetchAndParseDataObjects = (query: ObjInfoQuery) => {
 	}));
 };
 
-export function sparqlFetchBlob(queryTxt: string, acceptCachedResults: boolean = true) {
-	return sparqlFetch(queryTxt, config.sparqlEndpoint, 'CSV', acceptCachedResults)
+export function sparqlFetchBlob(query: ObjInfoQuery, acceptCachedResults: boolean = true) {
+	return sparqlFetch(query, 'CSV', acceptCachedResults)
 		.then(resp => resp.blob());
 }
 
 export function checkDobjExists(search: Sha256Str, showDeprecated: Boolean): Promise<boolean> {
 	const query = queries.findDobjByUrlId(search, showDeprecated);
-	return sparql(query, config.sparqlEndpoint, true).then(res => res.results.bindings.length > 0);
+	return sparqlFetchJson(query).then(res => res.results.bindings.length > 0);
 }
 
 export function searchDobjByFileName(fileName: string, showDeprecated: Boolean): Promise<{dobj: Sha256Str}[]> {
 	const query = queries.getDobjByFileName(fileName, showDeprecated);
 
-	return sparqlFetchAndParse(query, config.sparqlEndpoint, b => ({
+	return sparqlFetchAndParse(query, b => ({
 		dobj: getLastSegmentInUrl(sparqlParsers.fromUrl(b.dobj)) || throwError(`Expected a data object URL, got ${b.dobj.value}`)
 	})).then(res => res.rows);
 }
@@ -220,7 +220,7 @@ export function searchDobjByFileName(fileName: string, showDeprecated: Boolean):
 export function searchDobjByCollection(collection: string, showDeprecated: Boolean): Promise<{dobj: Sha256Str}[]> {
 	const query = queries.getDobjByCollection(collection, showDeprecated);
 
-	return sparqlFetchAndParse(query, config.sparqlEndpoint, b => ({
+	return sparqlFetchAndParse(query, b => ({
 		dobj: getLastSegmentInUrl(sparqlParsers.fromUrl(b.dobj)) || throwError(`Expected a data object URL, got ${b.dobj.value}`)
 	})).then(res => res.rows);
 }
@@ -301,7 +301,7 @@ export const getExtendedDataObjInfo = (dobjs: UrlStr[]): Promise<ExtendedDobjInf
 
 	const query = queries.extendedDataObjectInfo(dobjs);
 
-	return sparqlFetchAndParse(query, config.sparqlEndpoint, b => ({
+	return sparqlFetchAndParse(query, b => ({
 		dobj: sparqlParsers.fromUrl(b.dobj),
 		station: sparqlParsers.fromString(b.station),
 		stationId: sparqlParsers.fromString(b.stationId),
@@ -329,7 +329,7 @@ export const getExtendedDataObjInfo = (dobjs: UrlStr[]): Promise<ExtendedDobjInf
 export const fetchResourceHelpInfo = (uriList: UrlStr[]) => {
 	const query = queries.resourceHelpInfo(uriList);
 
-	return sparqlFetchAndParse(query, config.sparqlEndpoint, b => ({
+	return sparqlFetchAndParse(query, b => ({
 		uri: sparqlParsers.fromUrl(b.uri),
 		label: sparqlParsers.fromString(b.label),
 		comment: sparqlParsers.fromString(b.comment),
