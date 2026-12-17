@@ -6,7 +6,7 @@ import {objectSpecification, Config} from './sparqlQueries';
 export function getTableFormatNrows(config: Config, objId: string){
 	const query = objectSpecification(config, objId);
 
-	return sparql(query, sparqlEndpointWithQueryName(config.sparqlEndpoint, "map-graph.objectSpecification"), true)
+	return sparql(query, sparqlEndpointWithQueryName("map-graph.objectSpecification"), true)
 		.then(
 			sparqlResult => {
 				const solution = sparqlResult.results.bindings[0];
@@ -21,7 +21,7 @@ export function getTableFormatNrows(config: Config, objId: string){
 		).then(
 			({objSpec, nRows, colNames}) => tableFormatForSpecies(objSpec, {
 				...config,
-				sparqlEndpoint: sparqlEndpointWithQueryName(config.sparqlEndpoint, "tableFormatForSpecies")
+				sparqlEndpoint: sparqlEndpointWithQueryName("tableFormatForSpecies")
 			})
 				.then(tableFormat => {
 					return {

@@ -43,7 +43,6 @@ function getUniqueKeywords(query: QueryParameters): Promise<string[]>{
 	}
 	return sparqlFetchAndParse(
 		filteredKeywordsQuery(query),
-		commonConfig.sparqlEndpoint,
 		b => ({
 			keywords: sparqlParsers.fromCommaSepListString(b.keywords)
 		})

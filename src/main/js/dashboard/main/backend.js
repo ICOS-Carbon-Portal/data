@@ -7,7 +7,7 @@ import config from '../../common/main/config';
 export const fetchStationMeasurement = (stationId, valueType) => {
 	const query = queries.listStationMeasurement(config, stationId);
 
-	return sparql({text: query}, sparqlEndpointWithQueryName(config.sparqlEndpoint, "dashboard.listStationMeasurement"), true)
+	return sparql({text: query}, sparqlEndpointWithQueryName("dashboard.listStationMeasurement"), true)
 		.then(sparqlResult => {
 			const bindings = sparqlResult.results.bindings;
 
@@ -29,7 +29,7 @@ export const fetchStationMeasurement = (stationId, valueType) => {
 export const fetchObjectSpecifications = objIds => {
 	const query = queries.objectSpecifications(config, objIds);
 
-	return sparql({text: query}, sparqlEndpointWithQueryName(config.sparqlEndpoint, "dashboard.objectSpecifications"), true)
+	return sparql({text: query}, sparqlEndpointWithQueryName("dashboard.objectSpecifications"), true)
 		.then(sparqlResult => {
 			const bindings = sparqlResult.results.bindings;
 			return bindings.length
@@ -52,7 +52,7 @@ export const fetchObjectSpecifications = objIds => {
 				objects,
 				tf: objects === undefined ? undefined : tableFormatForSpecies(objects[0].objSpec, {
 					...config,
-					sparqlEndpoint: sparqlEndpointWithQueryName(config.sparqlEndpoint, "tableFormatForSpecies")
+					sparqlEndpoint: sparqlEndpointWithQueryName("tableFormatForSpecies")
 				})
 			};
 		})

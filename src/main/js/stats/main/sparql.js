@@ -59,7 +59,7 @@ export function getStationCountryCodes(){
 //Returns a Promise of a dictionary-object with labels
 function sparqlLabels(query, queryName, resourceVar, labelVar){
 
-	return sparql({text: query}, sparqlEndpointWithQueryName(config.sparqlEndpoint, queryName), false).then(sparqlResults =>
+	return sparql({text: query}, sparqlEndpointWithQueryName(queryName), false).then(sparqlResults =>
 		sparqlResults.results.bindings.reduce(
 			(acc, curr) => {
 				acc[curr[resourceVar].value] = curr[labelVar].value;
@@ -72,7 +72,7 @@ function sparqlLabels(query, queryName, resourceVar, labelVar){
 
 function sparqlParser(query, queryName, key, valueKeys){
 
-	return sparql({text: query}, sparqlEndpointWithQueryName(config.sparqlEndpoint, queryName), false).then(sparqlResults =>
+	return sparql({text: query}, sparqlEndpointWithQueryName(queryName), false).then(sparqlResults =>
 		sparqlResults.results.bindings.reduce(
 			(acc, curr) => {
 				acc[curr[key].value] = valueKeys.reduce((acc2, currKey) => {

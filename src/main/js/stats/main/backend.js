@@ -61,7 +61,7 @@ select ?dobj ?fileName where{
 
 const combineWithFileNames = (aggregationResult) => {
 	const query = getFileNamesFromSparql(aggregationResult._embedded);
-	const sparqlResult = sparql({ text: query }, sparqlEndpointWithQueryName(config.sparqlEndpoint, "stats.getFileNamesFromSparql"), true);
+	const sparqlResult = sparql({ text: query }, sparqlEndpointWithQueryName("stats.getFileNamesFromSparql"), true);
 
 	return sparqlResult.then(res => {
 		const fileNameMappings = res.results.bindings.reduce((acc, curr) => {

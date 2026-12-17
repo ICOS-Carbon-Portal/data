@@ -5,19 +5,17 @@ export type NamedQuery<Mandatories extends string, Optionals extends string> =
 	Query<Mandatories, Optionals> & { queryName: string };
 
 export function sparqlFetchJson<Mandatories extends string, Optionals extends string>(
-	query: NamedQuery<Mandatories, Optionals>,
-	sparqlEndpoint: string
+	query: NamedQuery<Mandatories, Optionals>
 ): Promise<SparqlResult<Mandatories, Optionals>> {
-	return sparql<Mandatories, Optionals>(query, sparqlEndpointWithQueryName(sparqlEndpoint, query.queryName), true);
+	return sparql<Mandatories, Optionals>(query, sparqlEndpointWithQueryName(query.queryName), true);
 }
 
 export function sparqlFetchAndParse<Mandatories extends string, Optionals extends string, Res extends Row<Mandatories, Optionals>>(
 	query: NamedQuery<Mandatories, Optionals>,
-	sparqlEndpoint: string,
 	parser: (resp: SparqlResultBinding<Mandatories, Optionals>) => Res
 ): Promise<{colNames: (Mandatories | Optionals)[], rows: Res[]}> {
 
-	return sparqlFetchJson<Mandatories, Optionals>(query, sparqlEndpoint)
+	return sparqlFetchJson<Mandatories, Optionals>(query)
 		.then(sparqlRes => {
 			try {
 				return {
@@ -34,7 +32,7 @@ export function sparqlFetchAndParse<Mandatories extends string, Optionals extend
 
 export type SparqlResponseType = 'JSON' | 'CSV' | 'XML' | 'TSV or Turtle'
 
-export function sparqlFetch(query: { text: string, queryName: string }, sparqlEndpoint: string, sparqlResponseType: SparqlResponseType, acceptCachedResults?: boolean): Promise<Response> {
+export function sparqlFetch(query: { text: string, queryName: string }, sparqlResponseType: SparqlResponseType, acceptCachedResults?: boolean): Promise<Response> {
 	const getType = (): string => {
 		switch (sparqlResponseType) {
 			case 'JSON': return 'application/json';
@@ -52,7 +50,7 @@ export function sparqlFetch(query: { text: string, queryName: string }, sparqlEn
 		'Content-Type': 'text/plain'
 	};
 
-	return fetch(sparqlEndpointWithQueryName(sparqlEndpoint, query.queryName), {
+	return fetch(sparqlEndpointWithQueryName(query.queryName), {
 		method: 'post',
 		headers: new Headers({ ...cacheHeader, ...headers }),
 		body: query.text

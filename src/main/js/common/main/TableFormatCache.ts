@@ -13,7 +13,7 @@ export default class TableFormatCache {
 
 		const newTf = tableFormatForSpecies(specUri, {
 			...this.config,
-			sparqlEndpoint: sparqlEndpointWithQueryName(this.config.sparqlEndpoint, "tableFormatForSpecies")
+			sparqlEndpoint: sparqlEndpointWithQueryName("tableFormatForSpecies")
 		});
 		this.cache[specUri] = newTf;
 

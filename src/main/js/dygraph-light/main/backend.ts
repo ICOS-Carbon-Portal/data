@@ -8,7 +8,7 @@ export function getTableFormatNrows(config: ObjectSpecConfig, objIds: string[]):
 	const query = objectSpecification(config, objIds);
 	const tfCache = new TableFormatCache(config);
 
-	return sparql(query, sparqlEndpointWithQueryName(config.sparqlEndpoint, "dygraph-light.objectSpecification"), true)
+	return sparql(query, sparqlEndpointWithQueryName("dygraph-light.objectSpecification"), true)
 		.then(
 			sparqlResult => {
 				const bindings = sparqlResult.results.bindings;
