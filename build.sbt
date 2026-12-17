@@ -128,7 +128,7 @@ lazy val data = (project in file("."))
 			cpFrontendPublish
 		).value,
 		cpDeployPlaybook := "core.yml",
-		cpDeployPermittedInventories := Some(Seq("icos-staging", "sites-staging", "cities-staging", "cities", "production")),
+		cpDeployPermittedInventories := Some(Seq("icos-staging", "sites-staging", "cities-staging", "cities", "production", "sites")),
 		cpDeployInfraBranch := "master",
 
 //		initialCommands in console := """
