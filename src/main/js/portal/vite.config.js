@@ -1,4 +1,5 @@
 const path = require('path');
+const { execFileSync } = require('child_process');
 const { defineConfig, loadEnv } = require('vite');
 const react = require('@vitejs/plugin-react');
 const { sentryVitePlugin } = require('@sentry/vite-plugin');
@@ -7,14 +8,26 @@ const buildConf = require('../common/main/buildConf.js');
 const appName = path.basename(__dirname);  // 'portal'
 const outDir = path.resolve(buildConf.buildTarget, appName);
 
+// The token is shared by everyone who deploys, in the Ansible vault of the infrastructure
+// repository, which cpDeploy also expects to find next to this one.
+function readSentryTokenFromVault() {
+	const devopsDir = path.resolve(__dirname, '../../../../../infrastructure/devops');
+	const vault = execFileSync('ansible-vault', ['view', 'group_vars/all/vault.yml'], {
+		cwd: devopsDir,
+		encoding: 'utf8',
+		stdio: ['ignore', 'pipe', 'inherit'],
+	});
+	return vault.match(/^vault_sentry_auth_token:\s*["']?([^"'\s]+)/m)?.[1];
+}
+
 module.exports = defineConfig(({ mode }) => {
 	const env = loadEnv(mode, __dirname, '');
-	const authToken = env.SENTRY_AUTH_TOKEN;
 	const shouldUploadSourcemaps = mode === 'production' && env.SENTRY_UPLOAD === 'true';
+	const authToken = shouldUploadSourcemaps ? (env.SENTRY_AUTH_TOKEN || readSentryTokenFromVault()) : undefined;
 	const release = env.RELEASE;
 
 	if (shouldUploadSourcemaps && !authToken) {
-		throw new Error('SENTRY_AUTH_TOKEN is required when SENTRY_UPLOAD=true. Define it in src/main/js/portal/.env.production.local');
+		throw new Error('A Sentry token is required when SENTRY_UPLOAD=true. Define vault_sentry_auth_token in group_vars/all/vault.yml in infrastructure, or SENTRY_AUTH_TOKEN in src/main/js/portal/.env.production.local');
 	}
 
 	if (shouldUploadSourcemaps && !release) {
