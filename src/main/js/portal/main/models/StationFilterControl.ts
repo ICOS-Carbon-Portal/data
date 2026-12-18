@@ -29,6 +29,7 @@ export interface StationFilterControlOptions extends Options {
 	updatePersistedMapProps: (mapProps: PersistedMapPropsExtended) => void
 	onDrawRejected: (message: string) => void
 	onActiveStateToggled: (isActive: boolean) => void
+	showDeleteRectBtns?: boolean
 }
 
 enum DrawEventType {
@@ -84,6 +85,7 @@ export class StationFilterControl extends Control {
 		this.deleteRectBtnSource = new VectorSource();
 		this.deleteRectBtnLayer = new VectorLayer({
 			source: this.deleteRectBtnSource,
+			visible: options.showDeleteRectBtns ?? true,
 			zIndex: 410
 		});
 

@@ -119,12 +119,31 @@ const addableStation = {
 	ICOSCities: circlePointStyle('white', 'tomato', 4, 2)
 }
 
+const includedStationSmall = {
+	ICOS: circlePointStyle('#E41C63', 'white', 3, 1),
+	SITES: circlePointStyle('magenta', 'white', 3, 1),
+	ICOSCities: circlePointStyle('tomato', 'white', 3, 1)
+}
+
+const excludedStationSmall = {
+	ICOS: circlePointStyle('white', '#00ABC9', 2, 1),
+	SITES: circlePointStyle('white', 'darkmagenta', 2, 1),
+	ICOSCities: circlePointStyle('white', 'darkred', 2, 1)
+}
+
+const addableStationSmall = {
+	ICOS: circlePointStyle('white', '#E41C63', 2, 1),
+	SITES: circlePointStyle('white', 'magenta', 2, 1),
+	ICOSCities: circlePointStyle('white', 'tomato', 2, 1)
+}
+
 export type OlMapSettings = {
 	sridsInMap: Record<SupportedSRIDs, string>
 	defaultSRID: SupportedSRIDs
 	defaultBaseMap: BaseMapId
 	baseMapFilter: BaseMapFilter
 	iconStyles: Record<string, Style>
+	smallIconStyles: Record<string, Style>
 }
 const olMapSettings: OlMapSettings = {
 	sridsInMap: sridsInMap[envri],
@@ -135,6 +154,11 @@ const olMapSettings: OlMapSettings = {
 		includedStation: includedStation[envri],
 		excludedStation: excludedStation[envri],
 		addableStation: addableStation[envri]
+	},
+	smallIconStyles: {
+		includedStation: includedStationSmall[envri],
+		excludedStation: excludedStationSmall[envri],
+		addableStation: addableStationSmall[envri]
 	}
 };
 

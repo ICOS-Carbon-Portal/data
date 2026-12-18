@@ -3,7 +3,7 @@ import {LabelLookup, MapProps, StationDomain, StationPos4326, StationPos4326Look
 import { UrlStr } from '../backend/declarations';
 import {difference, throwError} from '../utils';
 import {Filter, Value} from './SpecTable';
-import config from '../config';
+import config, { OlMapSettings } from '../config';
 import { Coordinate } from 'ol/coordinate';
 import VectorLayer from 'ol/layer/Vector';
 import { CountriesTopo, getCountriesGeoJson } from '../backend';
@@ -51,6 +51,11 @@ interface Props extends UpdateProps {
 	updateMapSelectedSRID: UpdateMapSelectedSRID
 	showWarning: (message: string) => void
 	updateStationFilter: (stations: Value[]) => void
+	idPrefix?: string
+	iconStyles?: OlMapSettings['iconStyles']
+	keepFitted?: boolean
+	showDeleteRectBtns?: boolean
+	hideExcludedStations?: boolean
 }
 interface UpdateProps {
 	allStations: UrlStr[]
@@ -63,6 +68,8 @@ export type StationPosLookup = Record<UrlStr, { coord: number[], nameWithId: str
 
 const countryBordersId = 'countryBorders';
 const addableStationsId = 'addableStations';
+const excludedStationsId = 'excludedStations';
+const includedStationsId = 'includedStations';
 const olMapSettings = config.olMapSettings;
 const maxStationsInPopup = 3;
 type StationFilterAction =
@@ -93,11 +100,17 @@ export default class InitMap {
 	private countriesTopo?: CountriesTopo;
 	private persistedMapProps: PersistedMapPropsExtended<BaseMapId | 'Countries'>;
 	private readonly getStationPosLookup: () => StationPosLookup
+	private readonly idPrefix: string
+	private readonly iconStyles: OlMapSettings['iconStyles']
+	private readonly hideExcludedStations: boolean
 
 	constructor(props: Props) {
 		const {mapRootElement, persistedMapProps, updatePersistedMapProps} = props;
 
 		this.persistedMapProps = persistedMapProps;
+		this.idPrefix = props.idPrefix ?? '';
+		this.iconStyles = props.iconStyles ?? olMapSettings.iconStyles;
+		this.hideExcludedStations = props.hideExcludedStations ?? false;
 		this.fetchCountriesTopo();
 
 		this.allStations = props.allStations
@@ -123,7 +136,7 @@ export default class InitMap {
 		const persistedBaseMap = availableBaseMaps.find(bm => bm.id === persistedMapProps.baseMap);
 		const selectedBaseMap = persistedBaseMap?.id ?? olMapSettings.defaultBaseMap;
 		const tileLayers = getBaseMapLayers(selectedBaseMap, this.appEPSGCode, olMapSettings.baseMapFilter);
-		this.popup = new Popup('popover');
+		this.popup = new Popup(this.idPrefix + 'popover');
 
 		const controls: Control[] = getDefaultControls(projection);
 
@@ -146,18 +159,19 @@ export default class InitMap {
 		this.stationPosLookup = this.getStationPosLookup()
 
 		this.stationFilterControl = new StationFilterControl({
-			element: document.getElementById('stationFilterCtrl') ?? undefined,
+			element: document.getElementById(this.idPrefix + 'stationFilterCtrl') ?? undefined,
 			isActive: persistedMapProps.isStationFilterCtrlActive ?? false,
 			updatePersistedMapProps,
+			showDeleteRectBtns: props.showDeleteRectBtns,
 			onDrawRejected: props.showWarning,
 			onActiveStateToggled: isActive => this.popupController.setEnabled(!isActive)
 		});
 		controls.push(this.stationFilterControl);
 
 		this.layerControl = new LayerControl({
-			element: document.getElementById('layerCtrl') ?? undefined,
+			element: document.getElementById(this.idPrefix + 'layerCtrl') ?? undefined,
 			selectedBaseMap,
-			updateCtrl: this.updateLayerCtrl
+			updateCtrl: this.updateLayerCtrl.bind(this)
 		});
 		this.layerControl.on('change', e => {
 			const layerCtrl = e.target as LayerControl;
@@ -195,6 +209,9 @@ export default class InitMap {
 			isEnabled: !this.stationFilterControl.isDrawToolActive
 		});
 
+		if (props.keepFitted)
+			this.olWrapper.map.on('change:size', () => this.fitView());
+
 		this.olWrapper.map.on("moveend", e => {
 			const map = e.target as Map;
 			const view = map.getView();
@@ -208,8 +225,15 @@ export default class InitMap {
 		if (width < minWidth) return;
 
 		getESRICopyRight(esriBaseMapNames).then(attributions => {
-			this.olWrapper.attributionUpdater = new Copyright(attributions, projection, 'baseMapAttribution', minWidth);
+			this.olWrapper.attributionUpdater = new Copyright(attributions, projection, this.idPrefix + 'baseMapAttribution', minWidth);
 		});
+	}
+
+	private fitView() {
+		const size = this.olWrapper.map.getSize();
+		if (size === undefined || size[0] === 0 || size[1] === 0) return;
+
+		this.olWrapper.map.getView().fit(this.olWrapper.viewParams.extent, { size });
 	}
 
 	private async fetchCountriesTopo() {
@@ -245,13 +269,18 @@ export default class InitMap {
 	}
 
 	private toggleLayerVisibility(layerId: string): boolean {
+		const isFilteredOutLayer = layerId === excludedStationsId || layerId === addableStationsId;
+		if (this.hideExcludedStations && isFilteredOutLayer) {
+			return false;
+		}
+
 		const visibleToggles = this.persistedMapProps.visibleToggles;
 		return visibleToggles === undefined || visibleToggles.includes(layerId)
 	}
 
 	private createProjectionControl(persistedMapProps: PersistedMapPropsExtended, updateMapSelectedSRID: UpdateMapSelectedSRID) {
 		return new ProjectionControl({
-			element: document.getElementById('projSwitchCtrl') ?? undefined,
+			element: document.getElementById(this.idPrefix + 'projSwitchCtrl') ?? undefined,
 			supportedSRIDs: olMapSettings.sridsInMap,
 			selectedSRID: persistedMapProps.srid ?? olMapSettings.defaultSRID,
 			switchProjAction: updateMapSelectedSRID
@@ -278,22 +307,22 @@ export default class InitMap {
 		const includedStations = createPointData(this.selectedStations, this.stationPosLookup);
 
 		const excludedStationsToggle: LayerWrapper = this.getLayerWrapper({
-			id: 'excludedStations',
+			id: excludedStationsId,
 			label: 'Station filtered out',
 			layerType: 'toggle',
 			geoType: 'point',
 			data: excludedStations,
-			style: olMapSettings.iconStyles.excludedStation,
+			style: this.iconStyles.excludedStation,
 			zIndex: 110,
 			interactive: true
 		});
 		const includedStationsToggle: LayerWrapper = this.getLayerWrapper({
-			id: 'includedStations',
+			id: includedStationsId,
 			label: 'Station',
 			layerType: 'toggle',
 			geoType: 'point',
 			data: includedStations,
-			style: olMapSettings.iconStyles.includedStation,
+			style: this.iconStyles.includedStation,
 			zIndex: 120,
 			interactive: true
 		});
@@ -309,7 +338,7 @@ export default class InitMap {
 			layerType: 'toggle',
 			geoType: 'point',
 			data: createPointData(addableUris, this.stationPosLookup),
-			style: olMapSettings.iconStyles.addableStation,
+			style: this.iconStyles.addableStation,
 			zIndex: 115,
 			interactive: true
 		})];
@@ -366,7 +395,22 @@ export default class InitMap {
 		this.olWrapper.destroyMap()
 	}
 
+	baseMapUpdated(baseMap: PersistedMapPropsExtended['baseMap']): void {
+		if (baseMap === undefined || baseMap === this.layerControl.selectedBaseMap) return;
+
+		const isAvailableInProjection = this.layerControl.baseMaps.some(bm => bm.get('id') === baseMap);
+		if (!isAvailableInProjection) return;
+
+		this.layerControl.toggleBaseMaps(baseMap);
+		this.persistedMapProps = {...this.persistedMapProps, baseMap};
+		this.layerControl.updateCtrl();
+	}
+
 	updateLayerCtrl(self: LayerControl): () => void {
+		const createId = (ctrlType: 'radio' | 'toggle', layerId: string) =>
+			this.idPrefix + self.createId(ctrlType, layerId);
+		const baseMapGroupName = this.idPrefix + 'basemap';
+
 		return () => {
 			if (self.map === undefined)
 				return;
@@ -384,11 +428,11 @@ export default class InitMap {
 
 				baseMaps.forEach(bm => {
 					const row = document.createElement('div');
-					const id = self.createId('radio', bm.get('id'));
+					const id = createId('radio', bm.get('id'));
 
 					const radio = document.createElement('input');
 					radio.setAttribute('id', id);
-					radio.setAttribute('name', 'basemap');
+					radio.setAttribute('name', baseMapGroupName);
 					radio.setAttribute('type', 'radio');
 					radio.setAttribute('style', 'margin:0px 5px 0px 0px;');
 					if (bm.getVisible()) {
@@ -413,7 +457,7 @@ export default class InitMap {
 					const legendItem = getLayerIcon(toggleLayer);
 					const row = document.createElement('div');
 					row.setAttribute('style', 'display:table;');
-					const id = self.createId('toggle', toggleLayer.get('id'));
+					const id = createId('toggle', toggleLayer.get('id'));
 
 					const toggle = document.createElement('input');
 					toggle.setAttribute('id', id);
