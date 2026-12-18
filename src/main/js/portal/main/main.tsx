@@ -14,6 +14,7 @@ if (config.sentry.dsn) {
 	Sentry.init({
 		dsn: config.sentry.dsn,
 		release,
+		environment: config.sentry.environment || undefined,
 		allowUrls: [
 			/^https:\/\/([a-z0-9-]+\.)+icos-cp\.eu\//i,
 			/^https:\/\/([a-z0-9-]+\.)+fieldsites\.se\//i,
