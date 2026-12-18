@@ -335,7 +335,7 @@ export default class InitMap {
 			layerType: 'toggle',
 			geoType: 'point',
 			data: createPointData(addableUris, this.stationPosLookup),
-			style: olMapSettings.iconStyles.addableStation,
+			style: this.iconStyles.addableStation,
 			zIndex: 115,
 			interactive: true
 		})];
