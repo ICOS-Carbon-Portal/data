@@ -541,7 +541,7 @@ select distinct ?dobj ?station ?stationId ?samplingHeight ?samplingPoint ?theme 
 	return { text, queryName: "portal.extendedDataObjectInfo" };
 };
 
-export const stationPositions = (): NamedQuery<"station" | "lat" | "lon", never> => {
+export const stationPositions = (): NamedQuery<"station" | "lat" | "lon" | "id", "name" | "domain"> => {
 	function envriFilter(){
 		switch(config.envri){
 			case "SITES": return "filter exists {?station a <https://meta.fieldsites.se/ontologies/sites/Station>}"
@@ -554,11 +554,20 @@ export const stationPositions = (): NamedQuery<"station" | "lat" | "lon", never>
 PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX cpmeta: <${config.cpmetaOntoUri}>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?station ?lat ?lon
+SELECT ?station ?lat ?lon ?id ?name ?domain
 WHERE {
-	?station cpmeta:hasStationId [] .
+	?station cpmeta:hasStationId ?id .
 	${envriFilter()}
 	?station cpmeta:hasLatitude ?lat ; cpmeta:hasLongitude ?lon .
+	OPTIONAL { ?station cpmeta:hasName ?name }
+	OPTIONAL {
+		VALUES (?stationClass ?domain) {
+			(cpmeta:AS "Atmosphere") (cpmeta:AtmoStation "Atmosphere") (cpmeta:IngosStation "Atmosphere")
+			(cpmeta:ES "Ecosystem")
+			(cpmeta:OS "Ocean")
+		}
+		?station a ?stationClass
+	}
 }`;
 
 	return { text, queryName: "portal.stationPositions" };

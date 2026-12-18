@@ -144,7 +144,15 @@ export type ExportQuery = {
 	sparqClientQuery: string
 }
 
-export type StationPos4326Lookup = Record<UrlStr, { lon: number, lat: number }>
+export type StationDomain = 'Atmosphere' | 'Ecosystem' | 'Ocean'
+export type StationPos4326 = {
+	lon: number
+	lat: number
+	name?: string
+	id?: string
+	domain?: StationDomain
+}
+export type StationPos4326Lookup = Record<UrlStr, StationPos4326>
 export type LabelLookup = Record<string, {label: string, list: HelpStorageListEntry[]}>;
 
 // 0=lower left X (lon), 1=lower left Y (lat), 2=upper right X (lon), 3=upper right Y (lat)

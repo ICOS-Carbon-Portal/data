@@ -1,52 +1,52 @@
-import React, { useEffect, useRef } from 'react';
+import React, { CSSProperties, useEffect, useRef } from 'react';
 import { connect } from 'react-redux';
 import { State } from "../../models/State";
 import InitMap, { PersistedMapPropsExtended, UpdateMapSelectedSRID } from '../../models/InitMap';
 import { PortalDispatch } from '../../store';
 import { failWithError, showWarning } from '../../actions/common';
+import { specFilterUpdate } from '../../actions/search';
 import { Value } from '../../models/SpecTable';
 import { Copyright } from 'icos-cp-copyright';
+import config from '../../config';
 
+
+const mapAspectRatio = '1 / 1';
+const mapMaxHeight = 'calc(100vh - 140px)'; // accounts for margin and header
+const previewIdPrefix = 'preview-';
 
 type StateProps = ReturnType<typeof stateToProps>;
 type DispatchProps = ReturnType<typeof dispatchToProps>;
 type incomingProps = {
-	tabHeader: string
 	persistedMapProps: PersistedMapPropsExtended
 	updatePersistedMapProps: (mapProps: PersistedMapPropsExtended) => void
 	updateMapSelectedSRID: UpdateMapSelectedSRID
+	isPreview?: boolean
 }
 type OurProps = StateProps & DispatchProps & incomingProps
 
 function StationsMap(props: OurProps) {
-	const {allStations, mapProps, selectedStations, failWithError} = props;
+	const {persistedMapProps, allStations, mapProps, selectedStations, stationFilter, availableStations, isPreview, stationPos4326Lookup,
+		updateMapSelectedSRID, updatePersistedMapProps, showWarning, updateStationFilter, labelLookup, failWithError} = props;
+	const idPrefix = isPreview ? previewIdPrefix : '';
 
 	const initMapRef = useRef<InitMap | undefined>(undefined);
 	const mapRootRef = useRef<HTMLDivElement>(null);
-	const latestPropsRef = useRef(props);
-	latestPropsRef.current = props;
 
 	useEffect(() => {
-		let initMap: InitMap | undefined;
-		let isUnmounted = false;
+		if (mapRootRef.current === null) {
+			return;
+		}
 
-		(async () => {
-			const { default: InitMap } = await import(
-				/* webpackMode: "lazy" */
-				/* webpackChunkName: "init-map" */
-				'../../models/InitMap'
-			);
+		let initMap: InitMap;
 
-			if (isUnmounted || mapRootRef.current === null) {
-				return;
-			}
-
-			// Read props after the await, since the store may have changed while the chunk was loading
-			const {persistedMapProps, allStations, mapProps, selectedStations, stationPos4326Lookup,
-				updateMapSelectedSRID, updatePersistedMapProps, showWarning, labelLookup} = latestPropsRef.current;
-
+		try {
 			initMap = new InitMap({
 				mapRootElement: mapRootRef.current,
+				idPrefix,
+				iconStyles: isPreview ? config.olMapSettings.smallIconStyles : undefined,
+				keepFitted: isPreview,
+				showDeleteRectBtns: !isPreview,
+				hideExcludedStations: isPreview,
 				allStations,
 				stationPos4326Lookup,
 				persistedMapProps,
@@ -55,18 +55,20 @@ function StationsMap(props: OurProps) {
 				updatePersistedMapProps,
 				showWarning,
 				labelLookup,
-				selectedStations
+				selectedStations,
+				stationFilter,
+				availableStations,
+				updateStationFilter
 			});
+		} catch (error) {
+			failWithError(error as Error);
+			return;
+		}
 
-			initMapRef.current = initMap;
-		})()
-			.catch(error => {
-				failWithError(error);
-			});
+		initMapRef.current = initMap;
 
 		return () => {
-			isUnmounted = true;
-			initMap?.olWrapper.destroyMap();
+			initMap.destroy();
 			initMapRef.current = undefined;
 		};
 	}, []);
@@ -75,27 +77,35 @@ function StationsMap(props: OurProps) {
 		const initMap = initMapRef.current;
 		if (initMap === undefined) return;
 
+		initMap.baseMapUpdated(persistedMapProps.baseMap);
+
 		initMap.incomingPropsUpdated({
 			allStations,
 			mapProps,
-			selectedStations
+			selectedStations,
+			stationFilter,
+			availableStations
 		});
 	});
 
+	const style: CSSProperties = isPreview
+		? { position: 'absolute', inset: 0 }
+		: { width: '100%', aspectRatio: mapAspectRatio, maxHeight: mapMaxHeight, position: 'relative' };
+
 	return (
-		<div ref={mapRootRef} style={{ width: '100%', height: '90vh', position: 'relative' }} tabIndex={1}>
-			<div id="stationFilterCtrl" className="ol-control ol-layer-control-ur" style={{ top: 70, fontSize: 20 }}></div>
-			<div id="popover" className="ol-popup"></div>
-			<div id="projSwitchCtrl" className="ol-layer-control ol-layer-control-lr" style={{ zIndex: 99, marginRight: 10, padding: 0 }}></div>
-			<div id="layerCtrl" className="ol-layer-control ol-layer-control-ur"></div>
-			<div id="attribution" className="ol-attribution ol-unselectable ol-control ol-uncollapsible" style={{right: 15}}>
+		<div ref={mapRootRef} className={isPreview ? 'stations-map-preview' : undefined} style={style} tabIndex={isPreview ? -1 : 1}>
+			<div id={idPrefix + 'stationFilterCtrl'} className="ol-layer-control ol-layer-control-ur" style={{ top: 70 }}></div>
+			<div id={idPrefix + 'popover'} className="ol-popup"></div>
+			<div id={idPrefix + 'projSwitchCtrl'} className="ol-layer-control ol-layer-control-lr" style={{ zIndex: 99, marginRight: 10, padding: 0 }}></div>
+			<div id={idPrefix + 'layerCtrl'} className="ol-layer-control ol-layer-control-ur"></div>
+			<div id={idPrefix + 'attribution'} className="ol-attribution ol-unselectable ol-control ol-uncollapsible" style={{right: 15}}>
 				<ul>
 					<li>
 						<Copyright />
 					</li>
 				</ul>
 				<ul>
-					<li id="baseMapAttribution" />
+					<li id={idPrefix + 'baseMapAttribution'} />
 				</ul>
 			</div>
 		</div>
@@ -109,6 +119,8 @@ function stateToProps(state: State) {
 		stationPos4326Lookup: state.stationPos4326Lookup,
 		labelLookup: state.labelLookup,
 		selectedStations: state.specTable.origins.getDistinctColValues("station").filter(Value.isString),
+		stationFilter: state.specTable.getFilter("station"),
+		availableStations: state.specTable.getDistinctAvailableColValues("station"),
 		mapProps: state.mapProps
 	};
 }
@@ -117,6 +129,7 @@ function dispatchToProps(dispatch: PortalDispatch) {
 	return {
 		failWithError: (error: Error) => failWithError(dispatch)(error),
 		showWarning: (message: string) => showWarning(dispatch)(message),
+		updateStationFilter: (stations: Value[]) => dispatch(specFilterUpdate("station", stations)),
 	};
 }
 

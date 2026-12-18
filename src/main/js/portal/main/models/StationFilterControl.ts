@@ -28,6 +28,8 @@ export interface StationFilterControlOptions extends Options {
 	isActive: boolean
 	updatePersistedMapProps: (mapProps: PersistedMapPropsExtended) => void
 	onDrawRejected: (message: string) => void
+	onActiveStateToggled: (isActive: boolean) => void
+	showDeleteRectBtns?: boolean
 }
 
 enum DrawEventType {
@@ -57,12 +59,13 @@ export class StationFilterControl extends Control {
 	private draw: Draw;
 	private drawLayer: VectorLayer<VectorSource<Feature<Geometry>>>;
 	private deleteRectBtnSource: VectorSource;
-	private deleteRectBtnLayer: VectorLayer<VectorSource<Feature<Geometry>>>;
+	public readonly deleteRectBtnLayer: VectorLayer<VectorSource<Feature<Geometry>>>;
 	private isActive: boolean = false;
 	private selects: Record<string, Select> = {};
 	private drawFeatures: DrawFeature[] = [];
 	private updatePersistedMapProps: (mapProps: PersistedMapPropsExtended) => void;
 	private readonly onDrawRejected: (message: string) => void;
+	private readonly onActiveStateToggled: (isActive: boolean) => void;
 
 	constructor(options: StationFilterControlOptions) {
 
@@ -74,6 +77,7 @@ export class StationFilterControl extends Control {
 		this.isActive = options.isActive;
 		this.updatePersistedMapProps = options.updatePersistedMapProps;
 		this.onDrawRejected = options.onDrawRejected;
+		this.onActiveStateToggled = options.onActiveStateToggled;
 
 		this.controlButton = this.drawCtrlBtn();
 		this.setTooltip();
@@ -81,6 +85,7 @@ export class StationFilterControl extends Control {
 		this.deleteRectBtnSource = new VectorSource();
 		this.deleteRectBtnLayer = new VectorLayer({
 			source: this.deleteRectBtnSource,
+			visible: options.showDeleteRectBtns ?? true,
 			zIndex: 410
 		});
 
@@ -114,11 +119,9 @@ export class StationFilterControl extends Control {
 			if (numberOfFeatures === 0) {
 				style.cursor = 'default';
 				map?.addInteraction(this.draw);
-
 			} else if (numberOfFeatures === 1) {
 				style.cursor = 'default';
 				map?.removeInteraction(this.draw);
-
 			} else {
 				map?.removeInteraction(this.draw);
 				features.forEach(feature => {
@@ -152,6 +155,10 @@ export class StationFilterControl extends Control {
 				this.removeDrawFeature(rectFeature.get('id'));
 			});
 		});
+	}
+
+	get isDrawToolActive(): boolean {
+		return this.isActive;
 	}
 
 	setMap(map: Map) {
@@ -232,11 +239,12 @@ export class StationFilterControl extends Control {
 
 	private drawCtrlBtn() {
 		const controlButton = document.createElement('button');
+		controlButton.className = 'draw-rect';
 		controlButton.onclick = this.onBtnClick.bind(this);
 
-		const btnIcon = document.createElement('i');
-		btnIcon.className = 'fa fa-solid fa-draw-polygon';
-		controlButton.append(btnIcon);
+		const rectangleIcon = document.createElement('div');
+		rectangleIcon.className = 'draw-rect-icon';
+		controlButton.append(rectangleIcon);
 
 		this.element.appendChild(controlButton);
 		return controlButton;
@@ -264,6 +272,7 @@ export class StationFilterControl extends Control {
 		this.setActiveState(!this.isActive);
 		this.updatePersistedMapProps({ isStationFilterCtrlActive: this.isActive });
 		this.setTooltip();
+		this.onActiveStateToggled(this.isActive);
 	}
 
 	private setActiveState(newActiveState: boolean) {
@@ -271,13 +280,13 @@ export class StationFilterControl extends Control {
 
 		if (newActiveState) {
 			map?.addInteraction(this.draw);
-			this.controlButton.setAttribute('style', 'background-color:DodgerBlue;');
+			this.element.classList.add('draw-tool-active');
 			map?.addInteraction(this.selects.drawSelect);
 
 		} else {
 			this.draw.abortDrawing();
 			map?.removeInteraction(this.draw);
-			this.controlButton.removeAttribute('style');
+			this.element.classList.remove('draw-tool-active');
 			map?.removeInteraction(this.selects.drawSelect);
 		}
 
