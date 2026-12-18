@@ -36,6 +36,7 @@ const additionalStationsGraphs: { [E in Envri]?: UrlStr[] } = {
 
 const envriFilteringFromGraphs = [metaResourceGraph[envri]].concat(additionalStationsGraphs[envri] ?? [])
 const sentryDsn = (window as any).sentryDsn ?? '';
+const sentryEnvironment = (window as any).sentryEnvironment ?? '';
 
 const searchResultsCSVName = {
 	ICOS: 'Carbon Portal Search Result.csv',
@@ -220,6 +221,7 @@ export default {
 	features: featureFlags[envri],
 	sentry: {
 		dsn: sentryDsn,
+		environment: sentryEnvironment,
 	},
 	doiBaseUrl: "https://doi.org/"
 };

@@ -99,7 +99,8 @@ case class EtcFacadeConfig(
 	testStation: StationId
 )
 
-case class SentryConfig(backendDsn: String, portalDsn: String)
+// environment tells which deployment an error comes from; Sentry calls it "production" when unset
+case class SentryConfig(backendDsn: String, portalDsn: String, environment: Option[String])
 
 case class CpdataConfig(
 	interface: String,
@@ -149,7 +150,7 @@ object ConfigReader extends CommonJsonSupport{
 	given RootJsonFormat[AuthConfig] = jsonFormat2(AuthConfig.apply)
 	import se.lu.nateko.cp.cpauth.core.JsonSupport.{given RootJsonFormat[EmailConfig]}
 	given RootJsonFormat[RestHeartConfig] = jsonFormat3(RestHeartConfig.apply)
-	given RootJsonFormat[SentryConfig] = jsonFormat2(SentryConfig.apply)
+	given RootJsonFormat[SentryConfig] = jsonFormat3(SentryConfig.apply)
 	given RootJsonFormat[CpdataConfig] = jsonFormat11(CpdataConfig.apply)
 
 	val appConfig: Config = {
