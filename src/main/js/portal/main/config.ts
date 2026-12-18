@@ -1,6 +1,6 @@
 import commonConfig, {envri as untypedEnvri, ICOS, SITES, NETCDF, TIMESERIES, MAPGRAPH, PHENOCAM, ICOSCities} from '../../common/main/config';
 import {UrlStr} from "./backend/declarations";
-import {BaseMapId, BaseMapFilter, cirlcePointStyle, supportedSRIDsFriendlyNames, SupportedSRIDs} from 'icos-cp-ol';
+import {BaseMapId, BaseMapFilter, circlePointStyle, supportedSRIDsFriendlyNames, SupportedSRIDs} from 'icos-cp-ol';
 import {IndexedDBProps} from "./backend/IndexedDB";
 import Style from "ol/style/Style";
 
@@ -102,15 +102,21 @@ const baseMapFilter: { [E in Envri]: BaseMapFilter } = {
 }
 
 const includedStation = {
-	ICOS: cirlcePointStyle('tomato', 'white', 6, 2),
-	SITES: cirlcePointStyle('Magenta', 'white', 6, 2),
-	ICOSCities: cirlcePointStyle('tomato', 'white', 6, 2)
+	ICOS: circlePointStyle('#E41C63', 'white', 6, 2),
+	SITES: circlePointStyle('magenta', 'white', 6, 2),
+	ICOSCities: circlePointStyle('tomato', 'white', 6, 2)
 }
 
 const excludedStation = {
-	ICOS: cirlcePointStyle('white', 'DarkRed', 4, 2),
-	SITES: cirlcePointStyle('white', 'DarkMagenta', 4, 2),
-	ICOSCities: cirlcePointStyle('white', 'DarkRed', 4, 2)
+	ICOS: circlePointStyle('white', '#00ABC9', 4, 2),
+	SITES: circlePointStyle('white', 'darkmagenta', 4, 2),
+	ICOSCities: circlePointStyle('white', 'darkred', 4, 2)
+}
+
+const addableStation = {
+	ICOS: circlePointStyle('white', '#E41C63', 4, 2),
+	SITES: circlePointStyle('white', 'magenta', 4, 2),
+	ICOSCities: circlePointStyle('white', 'tomato', 4, 2)
 }
 
 export type OlMapSettings = {
@@ -127,7 +133,8 @@ const olMapSettings: OlMapSettings = {
 	baseMapFilter: baseMapFilter[envri],
 	iconStyles: {
 		includedStation: includedStation[envri],
-		excludedStation: excludedStation[envri]
+		excludedStation: excludedStation[envri],
+		addableStation: addableStation[envri]
 	}
 };
 

@@ -1,13 +1,10 @@
-import Select from 'ol/interaction/Select';
-import * as condition from 'ol/events/condition';
-import { Collection, Feature } from 'ol';
-import {LabelLookup, MapProps, State, StationPos4326Lookup} from './State';
+import { Feature } from 'ol';
+import {LabelLookup, MapProps, StationDomain, StationPos4326, StationPos4326Lookup} from './State';
 import { UrlStr } from '../backend/declarations';
 import {difference, throwError} from '../utils';
 import {Filter, Value} from './SpecTable';
 import config from '../config';
 import { Coordinate } from 'ol/coordinate';
-import Point from 'ol/geom/Point';
 import VectorLayer from 'ol/layer/Vector';
 import { CountriesTopo, getCountriesGeoJson } from '../backend';
 import { DrawFeature, StationFilterControl } from './StationFilterControl';
@@ -17,6 +14,7 @@ import {
 	BaseMapId, Copyright, countryBorderStyle, countryStyle,
 	EpsgCode, getLayerWrapper,
 	esriBaseMapNames,
+	findLayers,
 	getAvailableBaseMaps,
 	getBaseMapLayers,
 	getDefaultControls,
@@ -27,7 +25,7 @@ import {
 	MapOptions,
 	OLWrapper,
 	PersistedMapProps, PointData,
-	Popup, ProjectionControl,
+	Popup, PopupController, ProjectionControl,
 	SupportedSRIDs
 } from "icos-cp-ol";
 import VectorSource from 'ol/source/Vector';
@@ -52,27 +50,45 @@ interface Props extends UpdateProps {
 	updatePersistedMapProps: (persistedMapProps: PersistedMapPropsExtended) => void
 	updateMapSelectedSRID: UpdateMapSelectedSRID
 	showWarning: (message: string) => void
+	updateStationFilter: (stations: Value[]) => void
 }
 interface UpdateProps {
 	allStations: UrlStr[]
 	selectedStations: UrlStr[]
+	stationFilter: Filter
+	availableStations: Value[]
 	mapProps: MapProps
 }
-export type StationPosLookup = Record<UrlStr, { coord: number[], stationLbl: string }>
+export type StationPosLookup = Record<UrlStr, { coord: number[], nameWithId: string, domain?: StationDomain }>
 
 const countryBordersId = 'countryBorders';
+const addableStationsId = 'addableStations';
 const olMapSettings = config.olMapSettings;
-const isIncludedStation = 'isIncluded';
+const maxStationsInPopup = 3;
+type StationFilterAction =
+	{ kind: 'add', resultingFilter: Value[] }
+	| { kind: 'remove', resultingFilter: Value[] }
+	| { kind: 'unavailable' };
+
+const stationFilterTooltips: Record<StationFilterAction['kind'], string> = {
+	add: 'Add this station to filters',
+	remove: 'Remove this station from filters',
+	unavailable: 'Given the current filters, this station would not show any results if added'
+};
 
 export default class InitMap {
 	public readonly olWrapper: OLWrapper;
 	private appEPSGCode: EpsgCode;
 	private mapOptions: MapOptionsExpanded;
 	private popup: Popup;
+	private readonly popupController: PopupController;
 	private readonly layerControl: LayerControl;
 	private readonly stationFilterControl: StationFilterControl;
 	private allStations: UrlStr[]
 	private selectedStations: UrlStr[]
+	private stationFilter: Filter;
+	private availableStations: Value[];
+	private readonly updateStationFilter: (stations: Value[]) => void;
 	private stationPosLookup: StationPosLookup
 	private countriesTopo?: CountriesTopo;
 	private persistedMapProps: PersistedMapPropsExtended<BaseMapId | 'Countries'>;
@@ -86,6 +102,9 @@ export default class InitMap {
 
 		this.allStations = props.allStations
 		this.selectedStations = props.selectedStations
+		this.stationFilter = props.stationFilter
+		this.availableStations = props.availableStations
+		this.updateStationFilter = props.updateStationFilter
 
 		const srid = persistedMapProps.srid === undefined
 			? olMapSettings.defaultSRID
@@ -111,11 +130,14 @@ export default class InitMap {
 		const pointTransformer = getTransformPointFn("EPSG:4326", this.appEPSGCode)
 		this.getStationPosLookup = () => this.allStations.reduce<StationPosLookup>(
 			(acc, st) => {
-				const latLon = props.stationPos4326Lookup[st];
-				if(latLon) acc[st] = {
-					coord: pointTransformer(latLon.lon, latLon.lat),
-					stationLbl: props.labelLookup[st]?.label ?? st
-				};
+				const stationPos = props.stationPos4326Lookup[st];
+				if (stationPos) {
+					acc[st] = {
+						coord: pointTransformer(stationPos.lon, stationPos.lat),
+						nameWithId: getStationNameWithId(st, stationPos, props.labelLookup),
+						domain: stationPos.domain
+					};
+				}
 				return acc;
 			},
 			{}
@@ -127,7 +149,8 @@ export default class InitMap {
 			element: document.getElementById('stationFilterCtrl') ?? undefined,
 			isActive: persistedMapProps.isStationFilterCtrlActive ?? false,
 			updatePersistedMapProps,
-			onDrawRejected: props.showWarning
+			onDrawRejected: props.showWarning,
+			onActiveStateToggled: isActive => this.popupController.setEnabled(!isActive)
 		});
 		controls.push(this.stationFilterControl);
 
@@ -145,8 +168,9 @@ export default class InitMap {
 		});
 		controls.push(this.layerControl);
 
-		if (Object.keys(olMapSettings.sridsInMap).length > 1)
+		if (Object.keys(olMapSettings.sridsInMap).length > 1) {
 			controls.push(this.createProjectionControl(persistedMapProps, props.updateMapSelectedSRID));
+		}
 
 		const olProps = {
 			mapRootElement,
@@ -159,7 +183,17 @@ export default class InitMap {
 
 		// Create map component in OLWrapper. Anything that uses map must be handled after map creation
 		this.olWrapper = new OLWrapper(olProps);
-		this.addInteractivity();
+		this.popupController = new PopupController({
+			map: this.olWrapper.map,
+			popup: this.popup,
+			popupOverlay: this.olWrapper.popupOverlay ?? throwError('Popup overlay is missing'),
+			popupLayerFilter: layer => layer.get('interactive'),
+			cursorOnlyLayers: [this.stationFilterControl.deleteRectBtnLayer],
+			renderContent: features => this.renderPopupContent(features),
+			getFeatureKey: feature => feature.get('id'),
+			hitTolerance: this.mapOptions.hitTolerance,
+			isEnabled: !this.stationFilterControl.isDrawToolActive
+		});
 
 		this.olWrapper.map.on("moveend", e => {
 			const map = e.target as Map;
@@ -225,9 +259,23 @@ export default class InitMap {
 	}
 
 	private updatePoints(mapProps: MapProps) {
-		const excludedUris = difference(this.allStations, this.selectedStations)
-		const excludedStations = createPointData(excludedUris, this.stationPosLookup, {[isIncludedStation]: false});
-		const includedStations = createPointData(this.selectedStations, this.stationPosLookup, {[isIncludedStation]: true});
+		const stationFilter = this.stationFilter;
+		const availableStations = new Set(this.availableStations);
+		const isAddable = (station: UrlStr) => stationFilter !== null
+			&& getStationFilterAction(station, stationFilter, availableStations).kind === 'add';
+
+		const addableUris: UrlStr[] = [];
+		const excludedUris: UrlStr[] = [];
+		for (const station of difference(this.allStations, this.selectedStations)) {
+			if (isAddable(station)) {
+				addableUris.push(station);
+			} else {
+				excludedUris.push(station);
+			}
+		}
+
+		const excludedStations = createPointData(excludedUris, this.stationPosLookup);
+		const includedStations = createPointData(this.selectedStations, this.stationPosLookup);
 
 		const excludedStationsToggle: LayerWrapper = this.getLayerWrapper({
 			id: 'excludedStations',
@@ -250,7 +298,24 @@ export default class InitMap {
 			interactive: true
 		});
 
-		this.olWrapper.addToggleLayers([includedStationsToggle, excludedStationsToggle]);
+		if (stationFilter === null) {
+			findLayers(this.olWrapper.map, layer => layer.get('id') === addableStationsId)
+				.forEach(layer => this.olWrapper.map.removeLayer(layer));
+		}
+
+		const addableStationsToggles: LayerWrapper[] = stationFilter === null ? [] : [this.getLayerWrapper({
+			id: addableStationsId,
+			label: 'Station filtered out, can be added',
+			layerType: 'toggle',
+			geoType: 'point',
+			data: createPointData(addableUris, this.stationPosLookup),
+			style: olMapSettings.iconStyles.addableStation,
+			zIndex: 115,
+			interactive: true
+		})];
+
+		this.olWrapper.addToggleLayers([includedStationsToggle, ...addableStationsToggles, excludedStationsToggle]);
+
 		this.layerControl.updateCtrl();
 		this.stationFilterControl.reDrawFeaturesFromMapProps(mapProps)
 	}
@@ -276,17 +341,29 @@ export default class InitMap {
 	incomingPropsUpdated(props: UpdateProps): void {
 		const stationListIsSame = Filter.areEqual(this.allStations, props.allStations)
 		const spatFilterIsSame = Filter.areEqual(this.selectedStations, props.selectedStations)
+		const stationFilterIsSame = Filter.areEqual(this.stationFilter, props.stationFilter)
+		const availableStationsAreSame = Filter.areEqual(this.availableStations, props.availableStations)
 
-		if(stationListIsSame && spatFilterIsSame) return
+		if(stationListIsSame && spatFilterIsSame && stationFilterIsSame && availableStationsAreSame) {
+			return
+		}
 
 		this.allStations = props.allStations
 		this.selectedStations = props.selectedStations
+		this.stationFilter = props.stationFilter
+		this.availableStations = props.availableStations
 
 		if(!stationListIsSame){
 			this.stationPosLookup = this.getStationPosLookup()
 		}
 
 		this.updatePoints(props.mapProps)
+		this.popupController.rerender()
+	}
+
+	destroy(): void {
+		this.popupController.destroy()
+		this.olWrapper.destroyMap()
 	}
 
 	updateLayerCtrl(self: LayerControl): () => void {
@@ -391,45 +468,23 @@ export default class InitMap {
 		};
 	}
 
-	private addInteractivity() {
-		const map = this.olWrapper.map;
-		const popupOverlay = this.olWrapper.popupOverlay;
-		const popup = this.popup;
+	private renderPopupContent(features: Feature[]): Node {
+		const stations: UrlStr[] = features.map(feature => feature.get('id'));
+		const availableStations = new Set(this.availableStations);
 
-		const select = new Select({
-			condition: condition.pointerMove,
-			layers: layer => layer.get('interactive'),
-			multi: true,
-			hitTolerance: this.mapOptions.hitTolerance
-		});
-		map.addInteraction(select);
-
-		select.on('select', e => {
-			if (popupOverlay === undefined) return;
-
-			const features: Collection<Feature<Point>> = e.target.getFeatures();
-			const numberOfFeatures = features.getLength();
-
-			if (numberOfFeatures) {
-				popup.resetContent();
-
-				const feature = features.getArray()[0];
-				const name = feature.get('stationLbl');
-				const isIncluded = feature.get(isIncludedStation);
-
-				popup.addContent(`${isIncluded ? 'Included' : 'Excluded'} station`, {
-					Name: name
-				});
-
-				if (numberOfFeatures > 1)
-					popup.addTxtToContent(`Zoom in to see ${numberOfFeatures - 1} more`);
-
-				popupOverlay.setPosition(feature.getGeometry()?.getCoordinates() ?? e.mapBrowserEvent.coordinate);
-
-			} else {
-				popupOverlay.setPosition(undefined);
-			}
-		});
+		const shownStations = stations.slice(0, maxStationsInPopup);
+		const otherStationsCount = stations.length - shownStations.length;
+		const stationSections = shownStations.flatMap(station => [
+			createStationHeading(station, this.stationPosLookup[station]),
+			createContentRecord(createStationFilterButton(
+				getStationFilterAction(station, this.stationFilter, availableStations),
+				this.updateStationFilter
+			))
+		]);
+		const zoomInRecords = otherStationsCount > 0
+			? [createContentRecord(createElement('span', 'fst-italic', `Zoom in to view ${otherStationsCount} other station${otherStationsCount === 1 ? '' : 's'}`))]
+			: [];
+		return createElement('div', 'ol-popup-content', ...stationSections, ...zoomInRecords);
 	}
 
 	get appDisplayEPSGCode() {
@@ -437,19 +492,79 @@ export default class InitMap {
 	}
 }
 
-function createPointData(stations: Value[], stationPosLookup: StationPosLookup, additionalAttributes: PointData['attributes'] = {}): PointData[] {
+function createPointData(stations: Value[], stationPosLookup: StationPosLookup): PointData[] {
 	return stations.reduce<PointData[]>((acc, st) => {
 		if (st && stationPosLookup[st]) {
-			const { coord, ...attributes } = stationPosLookup[st];
 			acc.push({
-				coord: coord,
-				attributes: {
-					id: st,
-					...attributes,
-					...additionalAttributes
-				}
+				coord: stationPosLookup[st].coord,
+				attributes: { id: st }
 			});
 		}
 		return acc;
 	}, []);
 };
+
+function getStationNameWithId(station: UrlStr, stationPos: StationPos4326, labelLookup: LabelLookup): string {
+	if (stationPos.name === undefined) {
+		return labelLookup[station]?.label ?? station;
+	} else if (config.features.displayStationIds && stationPos.id !== undefined) {
+		return `${stationPos.name} (${stationPos.id})`;
+	}
+	return stationPos.name;
+}
+
+function createElement<K extends keyof HTMLElementTagNameMap>(tagName: K, className: string, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
+	const element = document.createElement(tagName);
+	element.className = className;
+	element.append(...children);
+	return element;
+}
+
+function createContentRecord(content: Node | string): HTMLDivElement {
+	return createElement('div', 'ol-popup-content-record', content);
+}
+
+function createStationHeading(station: UrlStr, stationPos: StationPosLookup[UrlStr] | undefined): HTMLDivElement {
+	const stationPageLink = document.createElement('a');
+	stationPageLink.href = station;
+	stationPageLink.textContent = stationPos?.nameWithId ?? station;
+
+	const domainText = stationPos?.domain === undefined ? [] : [` - ${stationPos.domain}`];
+
+	return createElement('div', 'ol-popup-subheader', stationPageLink, ...domainText);
+}
+
+function createStationFilterButton(action: StationFilterAction, updateStationFilter: (stations: Value[]) => void): HTMLElement {
+	const tooltip = stationFilterTooltips[action.kind];
+	const isRemove = action.kind === 'remove';
+	const icon = createElement('i', isRemove ? 'fas fa-minus me-1' : 'fas fa-plus me-1');
+	icon.setAttribute('aria-hidden', 'true');
+	const label = isRemove ? 'Remove from filters' : 'Add to filters';
+
+	const buttonClassName = action.kind === 'unavailable'
+		? 'btn btn-secondary btn-sm'
+		: 'btn btn-primary btn-sm';
+	const button = createElement('button', buttonClassName, icon, label);
+	button.type = 'button';
+
+	if (action.kind === 'unavailable') {
+		button.disabled = true;
+		// Disabled buttons get no pointer events, so wrapper required
+		const tooltipWrapper = createElement('span', 'd-inline-block', button);
+		tooltipWrapper.title = tooltip;
+		return tooltipWrapper;
+	}
+
+	button.title = tooltip;
+	button.addEventListener('click', () => updateStationFilter(action.resultingFilter));
+	return button;
+}
+
+function getStationFilterAction(station: Value, stationFilter: Filter, availableStations: ReadonlySet<Value>): StationFilterAction {
+	if (stationFilter !== null && stationFilter.includes(station)) {
+		return { kind: 'remove', resultingFilter: stationFilter.filter(filteredStation => filteredStation !== station) };
+	} else if (!availableStations.has(station)) {
+		return { kind: 'unavailable' };
+	}
+	return { kind: 'add', resultingFilter: [...(stationFilter ?? []), station] };
+}

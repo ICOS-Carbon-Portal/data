@@ -53,7 +53,7 @@
     "icos-cp-backend": "^0.5.6",
     "icos-cp-copyright": "^0.0.2",
     "icos-cp-draggable": "0.0.2",
-    "icos-cp-ol": "5.0.0",
+    "icos-cp-ol": "5.1.0",
     "icos-cp-toaster": "0.8.1",
     "icos-cp-utils": "0.2.0",
     "linkify-it": "^5.0.2",
@@ -67,5 +67,10 @@
     "redux": "4.2.1",
     "redux-thunk": "2.4.2",
     "topojson-client": "^3.1.0"
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.5.6": true,
+    "@sentry/cli@2.58.6": true,
+    "core-js-pure@3.49.0": true
   }
 }

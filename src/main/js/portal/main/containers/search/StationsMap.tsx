@@ -4,6 +4,7 @@ import { State } from "../../models/State";
 import InitMap, { PersistedMapPropsExtended, UpdateMapSelectedSRID } from '../../models/InitMap';
 import { PortalDispatch } from '../../store';
 import { failWithError, showWarning } from '../../actions/common';
+import { specFilterUpdate } from '../../actions/search';
 import { Value } from '../../models/SpecTable';
 import { Copyright } from 'icos-cp-copyright';
 
@@ -19,7 +20,7 @@ type incomingProps = {
 type OurProps = StateProps & DispatchProps & incomingProps
 
 function StationsMap(props: OurProps) {
-	const {allStations, mapProps, selectedStations, failWithError} = props;
+	const {allStations, mapProps, selectedStations, stationFilter, availableStations, failWithError} = props;
 
 	const initMapRef = useRef<InitMap | undefined>(undefined);
 	const mapRootRef = useRef<HTMLDivElement>(null);
@@ -42,8 +43,8 @@ function StationsMap(props: OurProps) {
 			}
 
 			// Read props after the await, since the store may have changed while the chunk was loading
-			const {persistedMapProps, allStations, mapProps, selectedStations, stationPos4326Lookup,
-				updateMapSelectedSRID, updatePersistedMapProps, showWarning, labelLookup} = latestPropsRef.current;
+			const {persistedMapProps, allStations, mapProps, selectedStations, stationFilter, availableStations, stationPos4326Lookup,
+				updateMapSelectedSRID, updatePersistedMapProps, showWarning, updateStationFilter, labelLookup} = latestPropsRef.current;
 
 			initMap = new InitMap({
 				mapRootElement: mapRootRef.current,
@@ -55,7 +56,10 @@ function StationsMap(props: OurProps) {
 				updatePersistedMapProps,
 				showWarning,
 				labelLookup,
-				selectedStations
+				selectedStations,
+				stationFilter,
+				availableStations,
+				updateStationFilter
 			});
 
 			initMapRef.current = initMap;
@@ -66,7 +70,7 @@ function StationsMap(props: OurProps) {
 
 		return () => {
 			isUnmounted = true;
-			initMap?.olWrapper.destroyMap();
+			initMap?.destroy();
 			initMapRef.current = undefined;
 		};
 	}, []);
@@ -78,13 +82,15 @@ function StationsMap(props: OurProps) {
 		initMap.incomingPropsUpdated({
 			allStations,
 			mapProps,
-			selectedStations
+			selectedStations,
+			stationFilter,
+			availableStations
 		});
 	});
 
 	return (
 		<div ref={mapRootRef} style={{ width: '100%', height: '90vh', position: 'relative' }} tabIndex={1}>
-			<div id="stationFilterCtrl" className="ol-control ol-layer-control-ur" style={{ top: 70, fontSize: 20 }}></div>
+			<div id="stationFilterCtrl" className="ol-layer-control ol-layer-control-ur" style={{ top: 70 }}></div>
 			<div id="popover" className="ol-popup"></div>
 			<div id="projSwitchCtrl" className="ol-layer-control ol-layer-control-lr" style={{ zIndex: 99, marginRight: 10, padding: 0 }}></div>
 			<div id="layerCtrl" className="ol-layer-control ol-layer-control-ur"></div>
@@ -109,6 +115,8 @@ function stateToProps(state: State) {
 		stationPos4326Lookup: state.stationPos4326Lookup,
 		labelLookup: state.labelLookup,
 		selectedStations: state.specTable.origins.getDistinctColValues("station").filter(Value.isString),
+		stationFilter: state.specTable.getFilter("station"),
+		availableStations: state.specTable.getDistinctAvailableColValues("station"),
 		mapProps: state.mapProps
 	};
 }
@@ -117,6 +125,7 @@ function dispatchToProps(dispatch: PortalDispatch) {
 	return {
 		failWithError: (error: Error) => failWithError(dispatch)(error),
 		showWarning: (message: string) => showWarning(dispatch)(message),
+		updateStationFilter: (stations: Value[]) => dispatch(specFilterUpdate("station", stations)),
 	};
 }
 
