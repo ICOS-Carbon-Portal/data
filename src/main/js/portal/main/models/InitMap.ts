@@ -66,9 +66,9 @@ const addableStationsId = 'addableStations';
 const olMapSettings = config.olMapSettings;
 const maxStationsInPopup = 3;
 type StationFilterAction =
-	| { kind: 'add', resultingFilter: Value[] }
+	{ kind: 'add', resultingFilter: Value[] }
 	| { kind: 'remove', resultingFilter: Value[] }
-	| { kind: 'unavailable' }
+	| { kind: 'unavailable' };
 
 const stationFilterTooltips: Record<StationFilterAction['kind'], string> = {
 	add: 'Add this station to filters',
@@ -86,9 +86,9 @@ export default class InitMap {
 	private readonly stationFilterControl: StationFilterControl;
 	private allStations: UrlStr[]
 	private selectedStations: UrlStr[]
-	private stationFilter: Filter
-	private availableStations: Value[]
-	private readonly updateStationFilter: (stations: Value[]) => void
+	private stationFilter: Filter;
+	private availableStations: Value[];
+	private readonly updateStationFilter: (stations: Value[]) => void;
 	private stationPosLookup: StationPosLookup
 	private countriesTopo?: CountriesTopo;
 	private persistedMapProps: PersistedMapPropsExtended<BaseMapId | 'Countries'>;
@@ -131,11 +131,13 @@ export default class InitMap {
 		this.getStationPosLookup = () => this.allStations.reduce<StationPosLookup>(
 			(acc, st) => {
 				const stationPos = props.stationPos4326Lookup[st];
-				if(stationPos) acc[st] = {
-					coord: pointTransformer(stationPos.lon, stationPos.lat),
-					nameWithId: getStationNameWithId(st, stationPos, props.labelLookup),
-					domain: stationPos.domain
-				};
+				if (stationPos) {
+					acc[st] = {
+						coord: pointTransformer(stationPos.lon, stationPos.lat),
+						nameWithId: getStationNameWithId(st, stationPos, props.labelLookup),
+						domain: stationPos.domain
+					};
+				}
 				return acc;
 			},
 			{}
@@ -166,8 +168,9 @@ export default class InitMap {
 		});
 		controls.push(this.layerControl);
 
-		if (Object.keys(olMapSettings.sridsInMap).length > 1)
+		if (Object.keys(olMapSettings.sridsInMap).length > 1) {
 			controls.push(this.createProjectionControl(persistedMapProps, props.updateMapSelectedSRID));
+		}
 
 		const olProps = {
 			mapRootElement,
@@ -264,8 +267,11 @@ export default class InitMap {
 		const addableUris: UrlStr[] = [];
 		const excludedUris: UrlStr[] = [];
 		for (const station of difference(this.allStations, this.selectedStations)) {
-			if (isAddable(station)) addableUris.push(station);
-			else excludedUris.push(station);
+			if (isAddable(station)) {
+				addableUris.push(station);
+			} else {
+				excludedUris.push(station);
+			}
 		}
 
 		const excludedStations = createPointData(excludedUris, this.stationPosLookup);
@@ -292,9 +298,10 @@ export default class InitMap {
 			interactive: true
 		});
 
-		if (stationFilter === null)
+		if (stationFilter === null) {
 			findLayers(this.olWrapper.map, layer => layer.get('id') === addableStationsId)
 				.forEach(layer => this.olWrapper.map.removeLayer(layer));
+		}
 
 		const addableStationsToggles: LayerWrapper[] = stationFilter === null ? [] : [this.getLayerWrapper({
 			id: addableStationsId,
@@ -337,7 +344,9 @@ export default class InitMap {
 		const stationFilterIsSame = Filter.areEqual(this.stationFilter, props.stationFilter)
 		const availableStationsAreSame = Filter.areEqual(this.availableStations, props.availableStations)
 
-		if(stationListIsSame && spatFilterIsSame && stationFilterIsSame && availableStationsAreSame) return
+		if(stationListIsSame && spatFilterIsSame && stationFilterIsSame && availableStationsAreSame) {
+			return
+		}
 
 		this.allStations = props.allStations
 		this.selectedStations = props.selectedStations
@@ -496,12 +505,11 @@ function createPointData(stations: Value[], stationPosLookup: StationPosLookup):
 };
 
 function getStationNameWithId(station: UrlStr, stationPos: StationPos4326, labelLookup: LabelLookup): string {
-	if (stationPos.name === undefined)
+	if (stationPos.name === undefined) {
 		return labelLookup[station]?.label ?? station;
-
-	if (config.features.displayStationIds && stationPos.id !== undefined)
+	} else if (config.features.displayStationIds && stationPos.id !== undefined) {
 		return `${stationPos.name} (${stationPos.id})`;
-
+	}
 	return stationPos.name;
 }
 
@@ -553,11 +561,10 @@ function createStationFilterButton(action: StationFilterAction, updateStationFil
 }
 
 function getStationFilterAction(station: Value, stationFilter: Filter, availableStations: ReadonlySet<Value>): StationFilterAction {
-	if (stationFilter !== null && stationFilter.includes(station))
+	if (stationFilter !== null && stationFilter.includes(station)) {
 		return { kind: 'remove', resultingFilter: stationFilter.filter(filteredStation => filteredStation !== station) };
-
-	if (!availableStations.has(station))
+	} else if (!availableStations.has(station)) {
 		return { kind: 'unavailable' };
-
+	}
 	return { kind: 'add', resultingFilter: [...(stationFilter ?? []), station] };
 }

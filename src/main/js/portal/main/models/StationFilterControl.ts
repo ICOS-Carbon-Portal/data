@@ -117,11 +117,9 @@ export class StationFilterControl extends Control {
 			if (numberOfFeatures === 0) {
 				style.cursor = 'default';
 				map?.addInteraction(this.draw);
-
 			} else if (numberOfFeatures === 1) {
 				style.cursor = 'default';
 				map?.removeInteraction(this.draw);
-
 			} else {
 				map?.removeInteraction(this.draw);
 				features.forEach(feature => {
