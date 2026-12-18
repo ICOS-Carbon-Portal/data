@@ -269,7 +269,10 @@ export default class InitMap {
 	}
 
 	private toggleLayerVisibility(layerId: string): boolean {
-		if (this.hideExcludedStations && layerId === excludedStationsId) return false;
+		const isFilteredOutLayer = layerId === excludedStationsId || layerId === addableStationsId;
+		if (this.hideExcludedStations && isFilteredOutLayer) {
+			return false;
+		}
 
 		const visibleToggles = this.persistedMapProps.visibleToggles;
 		return visibleToggles === undefined || visibleToggles.includes(layerId)
