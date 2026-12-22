@@ -45,11 +45,7 @@ export default class CartItem {
 			return searchParams;
 		}
 
-		if (webUrl.hash) {
-			return JSON.parse(decodeURIComponent(webUrl.hash));
-		}
-
-		return {};
+		return parseHashState(webUrl.hash);
 	}
 
 	get hasKeyValPairs(){
@@ -193,4 +189,20 @@ export function addingToCartProhibition(dobj: KnownDataObject | undefined, exten
 	}
 
 	return { allowCartAdd: true };
+}
+
+// Some preview apps keep their state as URI-encoded JSON in the URL fragment.
+// URL.hash includes the leading '#', and the fragment may hold something else entirely.
+export function parseHashState(hash: string): Record<string, string | undefined> {
+	const fragment = hash.startsWith('#') ? hash.substring(1) : hash;
+	if (fragment === '') return {};
+
+	try {
+		const state: unknown = JSON.parse(decodeURIComponent(fragment));
+		return typeof state === 'object' && state !== null && !Array.isArray(state)
+			? state as Record<string, string | undefined>
+			: {};
+	} catch {
+		return {};
+	}
 }
