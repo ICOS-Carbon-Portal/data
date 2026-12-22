@@ -325,13 +325,12 @@ object DownloadRouting{
 
 		onComplete(prefetchedSrc){
 			case Success(s) => complete(HttpResponse(entity = HttpEntity.CloseDelimited(contentType, s)))
+			case Failure(exc: MetadataObjectNotFound) =>
+				mat.system.log.info("Data download of a missing object: {}", exc.getMessage)
+				complete(StatusCodes.NotFound -> exc.getMessage)
 			case Failure(exc) =>
-				mat.system.log.error("Data download problem", exc)
-
-				val httpCode = exc match
-					case _: MetadataObjectNotFound => StatusCodes.NotFound
-					case _ => StatusCodes.InternalServerError
-				complete(httpCode -> exc.getMessage)
+				mat.system.log.error(exc, "Data download problem")
+				complete(StatusCodes.InternalServerError -> exc.getMessage)
 		}
 
 	val getClientIp: Directive1[String] = optionalHeaderValueByType(`X-Forwarded-For`).flatMap{
