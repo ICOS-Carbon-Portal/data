@@ -73,11 +73,9 @@ lazy val data = (project in file("."))
 		},
 		cpFrontendPublishCommand := {
 			val targetDir = (Compile / classDirectory).value.getAbsolutePath
-			val sentryUpload = sys.props.getOrElse("cp.deploy.sentryUpload", "false")
 			Seq(
 				s"export SCALA_CLASS_DIR='${targetDir}'",
-				s"export SENTRY_UPLOAD='${sentryUpload}'",
-				"export RELEASE='$${RELEASE:-$$(git rev-parse --short=12 HEAD)}'",
+				"""export RELEASE="${RELEASE:-$(git rev-parse --short=12 HEAD)}"""",
 				"npm run publish"
 			).mkString(" && ")
 		},
@@ -130,6 +128,17 @@ lazy val data = (project in file("."))
 		cpDeployPlaybook := "core.yml",
 		cpDeployPermittedInventories := Some(Seq("icos-staging", "sites-staging", "cities-staging", "cities", "production", "sites")),
 		cpDeployInfraBranch := "master",
+		cpDeployInventoryGroups := Map("staging" -> Seq("icos-staging", "sites-staging", "cities-staging")),
+		// Runs after the build, on real deployments only. The release must be the one the portal was built with.
+		cpDeployPublishSourceMaps := {
+			val portalDir = baseDirectory.value / "src" / "main" / "js" / "portal"
+			val targetDir = (Compile / classDirectory).value.getAbsolutePath
+			val release = sys.env.getOrElse("RELEASE", scala.sys.process.Process("git rev-parse --short=12 HEAD").!!.trim)
+			val exitCode = scala.sys.process.Process(
+				Seq("npm", "run", "sentry-upload"), portalDir, "SCALA_CLASS_DIR" -> targetDir, "RELEASE" -> release
+			).!
+			if (exitCode != 0) sys.error(s"Uploading the portal's source maps to Sentry failed (exit code $exitCode)")
+		},
 
 //		initialCommands in console := """
 //			import se.lu.nateko.cp.data.api.B2Playground._
