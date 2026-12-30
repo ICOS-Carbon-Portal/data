@@ -9,6 +9,7 @@
   "scripts": {
     "publish": "tsc --noEmit && vite build",
     "build": "vite build --watch --mode development",
+    "sentry-upload": "node sentry-upload.js",
     "typecheck": "tsc --noEmit",
     "test": "karma start"
   },
@@ -47,6 +48,7 @@
   },
   "dependencies": {
     "@icos-cp/multiselect": "0.1.1",
+    "@sentry/cli": "^2.58.6",
     "@sentry/react": "^10.50.0",
     "@sentry/vite-plugin": "^5.2.0",
     "deep-equal": "2.2.2",
